@@ -1,0 +1,300 @@
+{
+  "entities": {
+    "PrivateUser": {
+      "title": "PrivateUser",
+      "description": "Private owner-only user account metadata containing PII such as email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "provider": { "type": "string", "maxLength": 40 },
+        "onboardingComplete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "onboardingComplete", "createdAt"]
+    },
+    "AiUsage": {
+      "title": "AiUsage",
+      "description": "Tracks per-user free-tier Gemini API daily evaluation quota and per-startup cooldowns.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "windowDate": { "type": "string", "maxLength": 10 },
+        "dailyCount": { "type": "number" },
+        "totalEvaluations": { "type": "number" },
+        "lastEvaluatedAt": { "type": "string", "format": "date-time" },
+        "startupCooldowns": { "type": "object" }
+      },
+      "required": ["uid", "windowDate", "dailyCount", "totalEvaluations"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Publicly visible founder, investor, or collaborator profile without private email PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["founder", "investor", "collaborator"] },
+        "city": { "type": "string", "maxLength": 60 },
+        "region": { "type": "string", "maxLength": 40 },
+        "headline": { "type": "string", "maxLength": 140 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "organization": { "type": "string", "maxLength": 100 },
+        "linkedinUrl": { "type": "string", "maxLength": 300 },
+        "ticketSizeInr": { "type": "string", "maxLength": 60 },
+        "focusSectors": { "type": "array" },
+        "verificationStatus": { "type": "string", "enum": ["profile_linked", "unverified"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "city", "region", "verificationStatus"]
+    },
+    "StartupTeaser": {
+      "title": "StartupTeaser",
+      "description": "Public startup showcase teaser with immutable SHA-256 ownership proof and public AI rating summary.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "ownerRole": { "type": "string", "maxLength": 30 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "tagline": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "coverImage": { "type": "string", "maxLength": 400 },
+        "sector": { "type": "string", "maxLength": 50 },
+        "stage": { "type": "string", "enum": ["Idea", "Prototype", "MVP", "Pre-Seed", "Seed"] },
+        "city": { "type": "string", "maxLength": 60 },
+        "region": { "type": "string", "maxLength": 40 },
+        "protectionMode": { "type": "string", "enum": ["approval_only", "nda_approval", "open"] },
+        "problemTeaser": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "fundingGoalInr": { "type": "number" },
+        "seeking": { "type": "array" },
+        "bookmarkCount": { "type": "number" },
+        "milestoneProgress": { "type": "number" },
+        "milestonesCompleted": { "type": "number" },
+        "milestonesTotal": { "type": "number" },
+        "evaluationStatus": { "type": "string", "enum": ["ready", "pending_quota"] },
+        "aiScore": { "type": "number" },
+        "aiEvaluation": { "type": "object" },
+        "scoreHistory": { "type": "array" },
+        "pitchHash": { "type": "string", "maxLength": 64 },
+        "originHash": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastEvaluatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid",
+        "ownerName",
+        "title",
+        "tagline",
+        "sector",
+        "stage",
+        "city",
+        "region",
+        "protectionMode",
+        "problemTeaser",
+        "fundingGoalInr",
+        "evaluationStatus",
+        "aiScore",
+        "originHash",
+        "createdAt"
+      ]
+    },
+    "StartupVault": {
+      "title": "StartupVault",
+      "description": "Strictly gated confidential IP subcollection document holding proprietary solution, moat, unit economics, and deep AI risks.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "solutionDetails": { "type": "string", "maxLength": 2500 },
+        "uniqueMoat": { "type": "string", "maxLength": 1500 },
+        "businessModel": { "type": "string", "maxLength": 1500 },
+        "tractionMetrics": { "type": "string", "maxLength": 1200 },
+        "gtmStrategy": { "type": "string", "maxLength": 1500 },
+        "deckUrl": { "type": "string", "maxLength": 400 },
+        "aiPrivateMemo": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "solutionDetails", "businessModel"]
+    },
+    "AccessGrant": {
+      "title": "AccessGrant",
+      "description": "Tracks an investor or collaborator's request, digital NDA signature, and founder approval status for a startup's confidential vault.",
+      "type": "object",
+      "properties": {
+        "startupId": { "type": "string", "maxLength": 128 },
+        "startupTitle": { "type": "string", "maxLength": 90 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "requesterUid": { "type": "string", "maxLength": 128 },
+        "requesterName": { "type": "string", "maxLength": 80 },
+        "requesterRole": { "type": "string", "enum": ["founder", "investor", "collaborator"] },
+        "requesterOrg": { "type": "string", "maxLength": 100 },
+        "requesterLinkedin": { "type": "string", "maxLength": 300 },
+        "requesterCity": { "type": "string", "maxLength": 60 },
+        "verificationStatus": { "type": "string", "enum": ["profile_linked", "unverified"] },
+        "intentNote": { "type": "string", "maxLength": 500 },
+        "ndaSigned": { "type": "boolean" },
+        "ndaSignature": { "type": "string", "maxLength": 100 },
+        "ndaTermsHash": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "approved", "denied", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "startupId",
+        "ownerUid",
+        "requesterUid",
+        "requesterName",
+        "requesterRole",
+        "intentNote",
+        "ndaSigned",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AccessLog": {
+      "title": "AccessLog",
+      "description": "Immutable, append-only audit trail of vault access requests, NDA signatures, approvals, revocations, and views.",
+      "type": "object",
+      "properties": {
+        "startupId": { "type": "string", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 80 },
+        "actorRole": { "type": "string", "maxLength": 30 },
+        "action": {
+          "type": "string",
+          "enum": ["access_requested", "nda_signed", "access_approved", "access_denied", "access_revoked", "vault_viewed"]
+        },
+        "detail": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["startupId", "ownerUid", "actorUid", "actorName", "action", "createdAt"]
+    },
+    "Milestone": {
+      "title": "Milestone",
+      "description": "Publicly visible execution milestone for a startup idea.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "targetDate": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["planned", "in_progress", "completed"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "title", "status", "createdAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Structured evaluation and commentary posted by investors, advisors, or collaborators.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "authorRole": { "type": "string", "enum": ["founder", "investor", "collaborator"] },
+        "authorOrg": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "number" },
+        "category": { "type": "string", "enum": ["Market", "Product", "Business Model", "Execution", "General"] },
+        "comment": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "authorRole", "rating", "category", "comment", "createdAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Owner-scoped saved deal watchlist entry.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "startupId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "startupId", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Participant-scoped 1-on-1 secure messaging thread linked to a startup pitch.",
+      "type": "object",
+      "properties": {
+        "participantIds": { "type": "array" },
+        "participants": { "type": "object" },
+        "startupId": { "type": "string", "maxLength": 128 },
+        "startupTitle": { "type": "string", "maxLength": 90 },
+        "startupStage": { "type": "string", "maxLength": 30 },
+        "startupCity": { "type": "string", "maxLength": 60 },
+        "startupScore": { "type": "number" },
+        "lastMessageText": { "type": "string", "maxLength": 300 },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "unreadBy": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participantIds", "participants", "startupId", "startupTitle", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual message inside a strictly participant-scoped conversation.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "tag": { "type": "string", "enum": ["General", "Investment Inquiry", "Collaboration", "Vault Question"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "body", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/PrivateUser" },
+      "description": "Private owner-only user PII."
+    },
+    "/aiUsage/{uid}": {
+      "schema": { "$ref": "#/entities/AiUsage" },
+      "description": "Per-user Gemini free-tier daily quota and startup cooldown tracking."
+    },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public showcase profiles with optional credibility links."
+    },
+    "/startups/{startupId}": {
+      "schema": { "$ref": "#/entities/StartupTeaser" },
+      "description": "Public startup pitch teasers with immutable SHA-256 originHash."
+    },
+    "/startups/{startupId}/vault/{docId}": {
+      "schema": { "$ref": "#/entities/StartupVault" },
+      "description": "Confidential IP vault document strictly gated by owner, approved access grant, or open protectionMode."
+    },
+    "/startups/{startupId}/accessGrants/{requesterUid}": {
+      "schema": { "$ref": "#/entities/AccessGrant" },
+      "description": "Vault access requests, digital NDA signatures, and founder approval statuses."
+    },
+    "/startups/{startupId}/accessLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AccessLog" },
+      "description": "Immutable append-only founder audit log for vault activity."
+    },
+    "/startups/{startupId}/milestones/{milestoneId}": {
+      "schema": { "$ref": "#/entities/Milestone" },
+      "description": "Startup roadmap milestones and progress notes."
+    },
+    "/startups/{startupId}/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/Feedback" },
+      "description": "Structured evaluations from investors and collaborators."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Owner-scoped saved startups watchlist."
+    },
+    "/conversations/{threadId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Participant-scoped 1-on-1 deal messaging threads."
+    },
+    "/conversations/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Real-time messages within a participant-scoped thread."
+    }
+  }
+}

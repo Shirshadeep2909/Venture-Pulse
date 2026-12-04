@@ -1,0 +1,337 @@
+@import "tailwindcss";
+
+@theme {
+  --font-editorial: "Anton", Impact, "Arial Narrow", sans-serif;
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-vermilion: #9E161E;
+  --color-crimson-bright: #DC4A50;
+  --color-bone: #F7F3EE;
+  --color-canvas: #0E0E10;
+  --color-canvas-deep: #0A0A0C;
+  --color-surface: #16161A;
+  --color-surface-elevated: #202026;
+  --color-ink: #F7F3EE;
+  --color-ink-muted: #A19C96;
+  --color-cyan-brand: #B91C22;
+  --color-mint-brand: #34D399;
+  --color-violet-brand: #E5E0D8;
+  --color-amber-brand: #F59E0B;
+  --color-coral-brand: #B91C22;
+}
+
+:root {
+  /* Emil Kowalski custom strong easing curves */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer base {
+  html {
+    background-color: #0E0E10;
+    color: #F7F3EE;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #0E0E10;
+    color: #F7F3EE;
+    letter-spacing: 0;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    text-wrap: balance;
+  }
+
+  /* Size-specific tracking (tighten display text as it grows, keep body neutral) */
+  h1 {
+    letter-spacing: -0.025em;
+  }
+
+  h2 {
+    letter-spacing: -0.018em;
+  }
+
+  h3 {
+    letter-spacing: -0.01em;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #B91C22;
+  }
+
+  /* Tactile button press feedback: instant response on pointer-down (100ms ease-out) */
+  button:not(:disabled) {
+    transition:
+      transform 140ms var(--ease-out),
+      background-color 150ms ease,
+      color 150ms ease,
+      border-color 150ms ease,
+      opacity 150ms ease;
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.97);
+    transition-duration: 100ms;
+  }
+
+  :focus-visible {
+    outline: 2px solid #B91C22;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.vault-protected-text {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Swiss editorial translucent floating header material */
+.vp-glass-header {
+  background: rgba(14, 14, 16, 0.84);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    inset 0 -1px 0 rgba(247, 243, 238, 0.09),
+    0 12px 32px -16px rgba(0, 0, 0, 0.75);
+}
+
+/* Interruptible @starting-style transitions (never from scale(0)) */
+.vp-backdrop {
+  opacity: 1;
+  transition: opacity 180ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.vp-modal {
+  opacity: 1;
+  filter: blur(0px);
+  transform: scale(1) translateY(0);
+  transform-origin: center;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 24px 64px -16px rgba(0, 0, 0, 0.75);
+  transition:
+    opacity 210ms var(--ease-out),
+    transform 240ms var(--ease-out),
+    filter 200ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    filter: blur(3px);
+    transform: scale(0.96) translateY(6px);
+  }
+}
+
+.vp-popover-tr {
+  opacity: 1;
+  filter: blur(0px);
+  transform: scale(1) translateY(0);
+  transform-origin: top right;
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 16px 40px -12px rgba(0, 0, 0, 0.65);
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 170ms var(--ease-out),
+    filter 150ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    filter: blur(2px);
+    transform: scale(0.95) translateY(-4px);
+  }
+}
+
+/* Symmetric spatial path: toasts slide in from right and swipe-dismiss out to right */
+.vp-toast {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 36px -10px rgba(0, 0, 0, 0.65);
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 260ms var(--ease-drawer);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateX(100%) scale(0.97);
+  }
+}
+
+/* Blur bridge for smooth state crossfades (<= 2px to stay GPU light) */
+.vp-blur-swap {
+  transition:
+    filter 180ms var(--ease-out),
+    opacity 180ms var(--ease-out),
+    transform 200ms var(--ease-out);
+  filter: blur(0px);
+  opacity: 1;
+  transform: translateY(0);
+
+  @starting-style {
+    filter: blur(2px);
+    opacity: 0.45;
+    transform: translateY(4px);
+  }
+}
+
+/* GPU-safe asymmetric hold-to-delete clip-path overlay */
+.vp-hold-overlay {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 180ms var(--ease-out);
+}
+
+.vp-hold-btn[data-holding="true"] .vp-hold-overlay {
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 1400ms linear;
+}
+
+/* Gate hover lift & media zoom strictly to fine pointer devices (prevents sticky mobile tap states) */
+.vp-card {
+  transition:
+    transform 200ms var(--ease-out),
+    border-color 180ms ease;
+}
+
+.vp-card-img {
+  transition: transform 280ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vp-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(185, 28, 34, 0.65);
+  }
+
+  .vp-card:hover .vp-card-img {
+    transform: scale(1.03);
+  }
+}
+
+/* Fast perceived-performance spinner */
+.vp-spinner {
+  animation: vp-spin 550ms linear infinite;
+}
+
+@keyframes vp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Custom sleek editorial scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0A0A0C;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2C2A2E;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9E161E;
+}
+
+/* Reduced motion: gentler, not zero — preserve opacity & color transitions, remove transform/position motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  button:not(:disabled):active {
+    transform: none;
+  }
+
+  .vp-modal,
+  .vp-popover-tr,
+  .vp-toast,
+  .vp-blur-swap,
+  .vp-card,
+  .vp-card-img {
+    transition: opacity 160ms ease, color 160ms ease, border-color 160ms ease !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
+
+/* Reduced transparency: raise surface opacity and drop blur */
+@media (prefers-reduced-transparency: reduce) {
+  .vp-glass-header,
+  .vp-popover-tr,
+  .vp-toast {
+    background-color: #141418 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .vp-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: rgba(10, 10, 12, 0.92) !important;
+  }
+}
+
+/* Increased contrast: near-solid surfaces with crisp, higher-contrast edges */
+@media (prefers-contrast: more) {
+  .vp-glass-header {
+    background-color: #0E0E10 !important;
+    box-shadow: inset 0 -1px 0 rgba(247, 243, 238, 0.35);
+  }
+
+  .vp-modal,
+  .vp-popover-tr,
+  .vp-card,
+  .vp-toast {
+    border-color: rgba(247, 243, 238, 0.38) !important;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  header,
+  main,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  #printable-certificate {
+    display: block !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 32px !important;
+    width: 100% !important;
+  }
+}

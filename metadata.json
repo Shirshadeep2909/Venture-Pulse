@@ -1,0 +1,6 @@
+{
+  "name": "VenturePulse",
+  "description": "India-first startup showcase and AI venture evaluation platform with NDA-gated confidential vaults, proof-of-ownership timestamps, founder milestone tracking, and secure investor messaging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,758 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  increment,
+  onSnapshot,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { X } from 'lucide-react';
+import { auth, db, handleFirestoreError, OperationType } from './lib/firebase';
+import { SEEDED_INDIA_STARTUPS } from './data/seedStartups';
+import { getDeterministicThreadId, getUtcToday } from './lib/utils';
+import type {
+  AiUsageDoc,
+  AppView,
+  ConversationThread,
+  CurrencyDisplay,
+  PublicProfile,
+  StartupTeaser,
+  ToastNotice,
+  UserRole,
+} from './types';
+import { AuthModal } from './components/AuthModal';
+import { CertificateModal } from './components/CertificateModal';
+import { DashboardView } from './components/DashboardView';
+import { DossierView } from './components/DossierView';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { MessagesView } from './components/MessagesView';
+import { ProfileModal } from './components/ProfileModal';
+import { ShowcaseView } from './components/ShowcaseView';
+import { SubmitIdeaView } from './components/SubmitIdeaView';
+import { TopBar } from './components/TopBar';
+
+gsap.registerPlugin(ScrollTrigger);
+
+const TOAST_DURATION_MS = 4800;
+const DRAG_HYSTERESIS_PX = 8;
+const SWIPE_DISTANCE_THRESHOLD = 96; // px
+
+// Apple WWDC 2018 exponential momentum projection: current + (v / 1000) * d / (1 - d)
+function projectMomentum(velocityPxPerSec: number, decelerationRate = 0.99): number {
+  return ((velocityPxPerSec / 1000) * decelerationRate) / (1 - decelerationRate);
+}
+
+// Apple soft-boundary rubber-banding resistance
+function rubberband(overshoot: number, dimension: number, constant = 0.55): number {
+  return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
+}
+
+function triggerHaptic(ms = 10) {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    navigator.vibrate(ms);
+  }
+}
+
+function ToastItem({
+  toast,
+  paused,
+  onDismiss,
+}: {
+  toast: ToastNotice;
+  paused: boolean;
+  onDismiss: (id: string) => void;
+}) {
+  const elRef = useRef<HTMLDivElement>(null);
+  const remainingRef = useRef<number>(TOAST_DURATION_MS);
+  const startedAtRef = useRef<number>(Date.now());
+  const timerRef = useRef<number | null>(null);
+
+  const activePointerIdRef = useRef<number | null>(null);
+  const dragStartXRef = useRef<number>(0);
+  const committedDragRef = useRef<boolean>(false);
+  const velocityHistoryRef = useRef<Array<{ x: number; t: number }>>([]);
+  const [dragging, setDragging] = useState(false);
+  const [tabHidden, setTabHidden] = useState(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+
+  // Pause auto-dismiss when user switches tabs
+  useEffect(() => {
+    const onVisibility = () => setTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  // Pause-aware auto-dismiss timer
+  useEffect(() => {
+    if (paused || tabHidden || dragging) {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+      }
+      return;
+    }
+
+    startedAtRef.current = Date.now();
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      onDismiss(toast.id);
+    }, remainingRef.current);
+
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+        remainingRef.current = Math.max(0, remainingRef.current - (Date.now() - startedAtRef.current));
+      }
+    };
+  }, [paused, tabHidden, dragging, toast.id, onDismiss]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    if (activePointerIdRef.current !== null) return; // multi-touch guard
+    activePointerIdRef.current = e.pointerId;
+    dragStartXRef.current = e.clientX;
+    committedDragRef.current = false;
+    velocityHistoryRef.current = [{ x: e.clientX, t: performance.now() }];
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId || !elRef.current) return;
+    const rawDx = e.clientX - dragStartXRef.current;
+
+    // 8px hysteresis before committing to horizontal swipe
+    if (!committedDragRef.current) {
+      if (Math.abs(rawDx) < DRAG_HYSTERESIS_PX) return;
+      committedDragRef.current = true;
+      elRef.current.style.transition = 'none';
+    }
+
+    const now = performance.now();
+    const hist = velocityHistoryRef.current;
+    hist.push({ x: e.clientX, t: now });
+    // Keep only recent 100ms samples for accurate release velocity
+    while (hist.length > 2 && now - hist[0].t > 100) hist.shift();
+
+    const width = elRef.current.offsetWidth || 320;
+    // Rubber-band smoothly if pulling left past the origin; 1:1 tracking right to dismiss
+    const offset = rawDx < 0 ? rubberband(rawDx, width, 0.55) : rawDx;
+    elRef.current.style.transform = `translateX(${offset}px)`;
+    elRef.current.style.opacity = `${Math.max(0.25, 1 - Math.max(0, offset) / (width * 0.85))}`;
+  };
+
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
+    setDragging(false);
+
+    const el = elRef.current;
+    if (!el || !committedDragRef.current) return;
+
+    const dx = e.clientX - dragStartXRef.current;
+    const hist = velocityHistoryRef.current;
+    const first = hist[0];
+    const last = hist[hist.length - 1];
+    const dtSec = first && last ? Math.max(0.008, (last.t - first.t) / 1000) : 0.1;
+    const velocityPxPerSec = first && last ? (last.x - first.x) / dtSec : 0;
+
+    // Project resting point with Apple's exponential decay formula
+    const projectedX = dx + projectMomentum(velocityPxPerSec, 0.99);
+
+    if (dx > 0 && projectedX >= SWIPE_DISTANCE_THRESHOLD) {
+      triggerHaptic(8);
+      el.style.transition = 'transform 180ms var(--ease-out), opacity 180ms var(--ease-out)';
+      el.style.transform = 'translateX(115%)';
+      el.style.opacity = '0';
+      window.setTimeout(() => onDismiss(toast.id), 175);
+    } else {
+      el.style.transition = 'transform 240ms var(--ease-out), opacity 220ms var(--ease-out)';
+      el.style.transform = '';
+      el.style.opacity = '';
+    }
+  };
+
+  return (
+    <div
+      ref={elRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      className={`vp-toast pointer-events-auto select-none touch-pan-y flex items-start justify-between gap-3 px-4 py-3 rounded-lg border text-xs shadow-xl backdrop-blur-md cursor-grab active:cursor-grabbing ${
+        toast.tone === 'success'
+          ? 'bg-[#0E0E10]/95 border-[#34D399]/40 text-[#A7F3D0]'
+          : toast.tone === 'warning'
+            ? 'bg-[#0E0E10]/95 border-[#FBBF24]/40 text-[#FDE68A]'
+            : toast.tone === 'error'
+              ? 'bg-[#0E0E10]/95 border-[#F87171]/40 text-[#FCA5A5]'
+              : 'bg-[#0E0E10]/95 border-[#B91C22]/40 text-[#E0F2FE]'
+      }`}
+    >
+      <span className="leading-relaxed">{toast.message}</span>
+      <button
+        type="button"
+        onClick={() => onDismiss(toast.id)}
+        aria-label="Dismiss notification"
+        className="text-[#A19C96] hover:text-[#F7F3EE] shrink-0 cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function VenturePulseApp() {
+  const [view, setView] = useState<AppView>('showcase');
+  const [selectedStartupId, setSelectedStartupId] = useState<string | null>(null);
+  const [currency, setCurrency] = useState<CurrencyDisplay>('INR');
+
+  // Auth & Profile
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<PublicProfile | null>(null);
+  const [aiUsage, setAiUsage] = useState<AiUsageDoc | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [certificateStartup, setCertificateStartup] = useState<StartupTeaser | null>(null);
+  const pendingSignupMetaRef = useRef<{ displayName?: string; role?: UserRole; city?: string } | null>(
+    null
+  );
+
+  // Live Firestore collections
+  const [liveStartups, setLiveStartups] = useState<StartupTeaser[]>([]);
+  const [startupsLoading, setStartupsLoading] = useState(true);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
+  const [seedBookmarkDeltas, setSeedBookmarkDeltas] = useState<Record<string, number>>({});
+  const [threads, setThreads] = useState<ConversationThread[]>([]);
+  const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
+  const [pendingVaultRequests, setPendingVaultRequests] = useState(0);
+
+  // Toasts
+  const [toasts, setToasts] = useState<ToastNotice[]>([]);
+  const [toastsHovered, setToastsHovered] = useState(false);
+  const scrollProgressRef = useRef<HTMLDivElement>(null);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback((tone: ToastNotice['tone'], message: string) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, tone, message }]);
+  }, []);
+
+  // Global GSAP scroll progress bar
+  useEffect(() => {
+    const bar = scrollProgressRef.current;
+    if (!bar) return;
+    const st = ScrollTrigger.create({
+      start: 0,
+      end: 'max',
+      onUpdate: (self) => {
+        gsap.set(bar, { scaleX: self.progress });
+      },
+    });
+    const raf = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => {
+      cancelAnimationFrame(raf);
+      st.kill();
+    };
+  }, [view, selectedStartupId, startupsLoading]);
+
+  // Refresh ScrollTrigger & scroll top on route transition
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    const timer = setTimeout(() => ScrollTrigger.refresh(), 120);
+    return () => clearTimeout(timer);
+  }, [view, selectedStartupId]);
+
+  // Listen to Firebase Auth state and bootstrap user/profile docs
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      setUser(fbUser);
+      setAuthReady(true);
+
+      if (!fbUser) {
+        setProfile(null);
+        setAiUsage(null);
+        setBookmarkedIds(new Set());
+        setThreads([]);
+        setPendingVaultRequests(0);
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const extra = pendingSignupMetaRef.current;
+      pendingSignupMetaRef.current = null;
+
+      try {
+        // Private user PII doc
+        const userRef = doc(db, 'users', fbUser.uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+          await setDoc(userRef, {
+            uid: fbUser.uid,
+            email: fbUser.email || 'unknown@venturepulse.in',
+            provider: fbUser.providerData[0]?.providerId || 'password',
+            onboardingComplete: Boolean(extra?.role),
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+
+        // Public profile doc
+        const profRef = doc(db, 'publicProfiles', fbUser.uid);
+        const profSnap = await getDoc(profRef);
+        if (!profSnap.exists()) {
+          const initialProfile: PublicProfile = {
+            uid: fbUser.uid,
+            displayName: (
+              extra?.displayName ||
+              fbUser.displayName ||
+              fbUser.email?.split('@')[0] ||
+              'Builder'
+            ).slice(0, 80),
+            photoURL: fbUser.photoURL || '',
+            role: extra?.role || 'founder',
+            city: extra?.city || 'Bengaluru',
+            region: 'India',
+            headline: '',
+            bio: '',
+            organization: '',
+            linkedinUrl: '',
+            ticketSizeInr: '',
+            focusSectors: [],
+            verificationStatus: 'unverified',
+            updatedAt: now,
+          };
+          await setDoc(profRef, initialProfile);
+          setProfile(initialProfile);
+        } else {
+          setProfile(profSnap.data() as PublicProfile);
+        }
+
+        // Initialize AI quota doc if missing
+        const usageRef = doc(db, 'aiUsage', fbUser.uid);
+        const usageSnap = await getDoc(usageRef);
+        if (!usageSnap.exists()) {
+          const initUsage: AiUsageDoc = {
+            uid: fbUser.uid,
+            windowDate: getUtcToday(),
+            dailyCount: 0,
+            totalEvaluations: 0,
+            startupCooldowns: {},
+          };
+          await setDoc(usageRef, initUsage);
+          setAiUsage(initUsage);
+        } else {
+          setAiUsage(usageSnap.data() as AiUsageDoc);
+        }
+      } catch (err) {
+        console.error('Auth bootstrap error:', err);
+      }
+    });
+
+    return () => unsub();
+  }, []);
+
+  // Real-time public startups teaser feed (accessible to guests & signed-in users)
+  useEffect(() => {
+    const unsub = onSnapshot(
+      query(collection(db, 'startups'), orderBy('createdAt', 'desc')),
+      (snap) => {
+        setLiveStartups(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StartupTeaser, 'id'>) }))
+        );
+        setStartupsLoading(false);
+      },
+      (err) => {
+        console.error('Startups snapshot error:', err);
+        setStartupsLoading(false);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // Real-time owner-scoped subscriptions once signed in
+  useEffect(() => {
+    if (!authReady || !user) return;
+
+    const unsubUsage = onSnapshot(
+      doc(db, 'aiUsage', user.uid),
+      (snap) => {
+        if (snap.exists()) setAiUsage(snap.data() as AiUsageDoc);
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, `aiUsage/${user.uid}`)
+    );
+
+    const unsubBookmarks = onSnapshot(
+      query(collection(db, 'bookmarks'), where('uid', '==', user.uid)),
+      (snap) => {
+        setBookmarkedIds(
+          new Set(snap.docs.map((d) => String((d.data() as { startupId: string }).startupId)))
+        );
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'bookmarks')
+    );
+
+    const unsubThreads = onSnapshot(
+      query(collection(db, 'conversations'), where('participantIds', 'array-contains', user.uid)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<ConversationThread, 'id'>) }))
+          .sort(
+            (a, b) =>
+              new Date(b.lastMessageAt || b.createdAt).getTime() -
+              new Date(a.lastMessageAt || a.createdAt).getTime()
+          );
+        setThreads(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'conversations')
+    );
+
+    return () => {
+      unsubUsage();
+      unsubBookmarks();
+      unsubThreads();
+    };
+  }, [authReady, user]);
+
+  // Track pending vault requests badge across founder's own startups
+  useEffect(() => {
+    if (!user) {
+      setPendingVaultRequests(0);
+      return;
+    }
+    const mine = liveStartups.filter((s) => s.ownerUid === user.uid);
+    if (mine.length === 0) {
+      setPendingVaultRequests(0);
+      return;
+    }
+
+    const counts = new Map<string, number>();
+    const unsubs = mine.map((s) =>
+      onSnapshot(
+        query(collection(db, 'startups', s.id, 'accessGrants'), where('ownerUid', '==', user.uid)),
+        (snap) => {
+          const pending = snap.docs.filter(
+            (d) => (d.data() as { status?: string }).status === 'pending'
+          ).length;
+          counts.set(s.id, pending);
+          setPendingVaultRequests(Array.from(counts.values()).reduce((a, b) => a + b, 0));
+        },
+        () => {}
+      )
+    );
+    return () => unsubs.forEach((u) => u());
+  }, [user, liveStartups]);
+
+  // Combine live Firestore startups with curated India showcase samples
+  const allStartups = useMemo(() => {
+    const liveIds = new Set(liveStartups.map((s) => s.id));
+    const seeded = SEEDED_INDIA_STARTUPS.map((b) => ({
+      ...b.teaser,
+      bookmarkCount: b.teaser.bookmarkCount + (seedBookmarkDeltas[b.teaser.id] || 0),
+    })).filter((s) => !liveIds.has(s.id));
+    return [...liveStartups, ...seeded];
+  }, [liveStartups, seedBookmarkDeltas]);
+
+  const selectedStartup = useMemo(
+    () => allStartups.find((s) => s.id === selectedStartupId) || null,
+    [allStartups, selectedStartupId]
+  );
+
+  const unreadMessages = useMemo(
+    () => (user ? threads.filter((t) => Boolean(t.unreadBy?.[user.uid])).length : 0),
+    [threads, user]
+  );
+
+  async function handleToggleBookmark(startup: StartupTeaser) {
+    if (!user) {
+      setAuthModalOpen(true);
+      return;
+    }
+    const alreadySaved = bookmarkedIds.has(startup.id);
+    const bmId = `${user.uid}_${startup.id}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+
+    try {
+      if (alreadySaved) {
+        await deleteDoc(doc(db, 'bookmarks', bmId));
+        if (startup.isSeeded) {
+          setSeedBookmarkDeltas((prev) => ({ ...prev, [startup.id]: 0 }));
+        } else {
+          await updateDoc(doc(db, 'startups', startup.id), {
+            bookmarkCount: increment(-1),
+          }).catch(() => {});
+        }
+        notify('info', `Removed ${startup.title} from saved watchlist.`);
+      } else {
+        await setDoc(doc(db, 'bookmarks', bmId), {
+          uid: user.uid,
+          startupId: startup.id,
+          createdAt: new Date().toISOString(),
+        });
+        if (startup.isSeeded) {
+          setSeedBookmarkDeltas((prev) => ({ ...prev, [startup.id]: 1 }));
+        } else {
+          await updateDoc(doc(db, 'startups', startup.id), {
+            bookmarkCount: increment(1),
+          }).catch(() => {});
+        }
+        triggerHaptic(10);
+        notify('success', `Saved ${startup.title} to your watchlist.`);
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `bookmarks/${bmId}`);
+    }
+  }
+
+  async function handleStartMessage(startup: StartupTeaser) {
+    if (!user || !profile) {
+      setAuthModalOpen(true);
+      return;
+    }
+    if (startup.ownerUid === user.uid) {
+      notify('info', 'This is your own startup.');
+      return;
+    }
+
+    const threadId = getDeterministicThreadId(user.uid, startup.ownerUid, startup.id);
+    const threadRef = doc(db, 'conversations', threadId);
+    try {
+      const existing = await getDoc(threadRef);
+      if (!existing.exists()) {
+        const now = new Date().toISOString();
+        await setDoc(threadRef, {
+          participantIds: [user.uid, startup.ownerUid],
+          participants: {
+            [user.uid]: {
+              displayName: profile.displayName,
+              role: profile.role,
+              city: profile.city,
+              organization: profile.organization || '',
+            },
+            [startup.ownerUid]: {
+              displayName: startup.ownerName,
+              role: (startup.ownerRole as UserRole) || 'founder',
+              city: startup.city,
+              organization: startup.title,
+            },
+          },
+          startupId: startup.id,
+          startupTitle: startup.title,
+          startupStage: startup.stage,
+          startupCity: startup.city,
+          startupScore: startup.aiScore,
+          lastMessageText: '',
+          lastSenderId: user.uid,
+          lastMessageAt: now,
+          unreadBy: { [user.uid]: false, [startup.ownerUid]: false },
+          createdAt: now,
+        });
+      }
+      setActiveThreadId(threadId);
+      setView('messages');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `conversations/${threadId}`);
+    }
+  }
+
+  async function handleSaveProfile(updated: Partial<PublicProfile>) {
+    if (!user || !profile) return;
+    const now = new Date().toISOString();
+    const next: PublicProfile = { ...profile, ...updated, uid: user.uid, updatedAt: now };
+    try {
+      await setDoc(doc(db, 'publicProfiles', user.uid), next);
+      await updateDoc(doc(db, 'users', user.uid), {
+        onboardingComplete: true,
+        updatedAt: now,
+      }).catch(() => {});
+      setProfile(next);
+      notify('success', 'Profile & credibility links updated.');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `publicProfiles/${user.uid}`);
+    }
+  }
+
+  async function handleSignOut() {
+    await signOut(auth);
+    notify('info', 'Signed out.');
+    setView('showcase');
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#0E0E10] text-[#F7F3EE]">
+      <TopBar
+        view={view}
+        onNavigate={(next) => setView(next)}
+        userEmail={user?.email ?? null}
+        profile={profile}
+        unreadMessages={unreadMessages}
+        pendingVaultRequests={pendingVaultRequests}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenProfile={() => setProfileModalOpen(true)}
+        onSignOut={() => void handleSignOut()}
+        scrollProgressRef={scrollProgressRef}
+      />
+
+      <main className="flex-1">
+        {view === 'showcase' && (
+          <ShowcaseView
+            startups={allStartups}
+            loading={startupsLoading}
+            currency={currency}
+            onCurrencyChange={setCurrency}
+            bookmarkedIds={bookmarkedIds}
+            onToggleBookmark={(s) => void handleToggleBookmark(s)}
+            onOpenDossier={(id) => {
+              setSelectedStartupId(id);
+              setView('dossier');
+            }}
+            onOpenSubmit={() => setView('submit')}
+          />
+        )}
+
+        {view === 'dossier' && selectedStartup && (
+          <DossierView
+            startup={selectedStartup}
+            currency={currency}
+            onCurrencyChange={setCurrency}
+            currentUid={user?.uid ?? null}
+            currentProfile={profile}
+            isBookmarked={bookmarkedIds.has(selectedStartup.id)}
+            onToggleBookmark={(s) => void handleToggleBookmark(s)}
+            onBack={() => setView('showcase')}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onStartMessage={(s) => void handleStartMessage(s)}
+            onOpenCertificate={(s) => setCertificateStartup(s)}
+            onNotify={notify}
+          />
+        )}
+
+        {view === 'submit' && (
+          <SubmitIdeaView
+            currentUid={user?.uid ?? null}
+            currentProfile={profile}
+            existingStartups={allStartups}
+            aiUsage={aiUsage}
+            currency={currency}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onCreated={(id) => {
+              setSelectedStartupId(id);
+              setView('dossier');
+            }}
+            onCancel={() => setView('showcase')}
+            onNotify={notify}
+          />
+        )}
+
+        {view === 'dashboard' && (
+          <DashboardView
+            currentUid={user?.uid ?? null}
+            currentProfile={profile}
+            allStartups={allStartups}
+            bookmarkedIds={bookmarkedIds}
+            aiUsage={aiUsage}
+            currency={currency}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenDossier={(id) => {
+              setSelectedStartupId(id);
+              setView('dossier');
+            }}
+            onOpenSubmit={() => setView('submit')}
+            onToggleBookmark={(s) => void handleToggleBookmark(s)}
+            onOpenCertificate={(s) => setCertificateStartup(s)}
+            onNotify={notify}
+          />
+        )}
+
+        {view === 'messages' && (
+          <MessagesView
+            currentUid={user?.uid ?? null}
+            currentProfile={profile}
+            threads={threads}
+            activeThreadId={activeThreadId}
+            onSelectThread={(id) => setActiveThreadId(id)}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenDossier={(id) => {
+              setSelectedStartupId(id);
+              setView('dossier');
+            }}
+          />
+        )}
+      </main>
+
+      <footer className="border-t border-[#F7F3EE]/10 bg-[#0A0A0A]">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#A8A29E]">
+          <div>
+            <span className="font-display font-bold uppercase tracking-wide text-[#F7F3EE]">VenturePulse</span>
+            <span className="mx-2 text-[#DC4A50]">·</span>
+            <span>India-first startup showcase &amp; IP-gated deal room</span>
+          </div>
+          <p className="max-w-lg sm:text-right">
+            AI ratings are informational market analysis, not SEBI-registered investment advice. No equity transactions occur on-platform.
+          </p>
+        </div>
+      </footer>
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthSuccess={(extra) => {
+          if (extra) pendingSignupMetaRef.current = extra;
+          notify('success', 'Signed in to VenturePulse.');
+        }}
+      />
+
+      <ProfileModal
+        open={profileModalOpen}
+        profile={profile}
+        onClose={() => setProfileModalOpen(false)}
+        onSave={handleSaveProfile}
+      />
+
+      <CertificateModal
+        startup={certificateStartup}
+        onClose={() => setCertificateStartup(null)}
+      />
+
+      {/* Toast Notifications (Sonner-style: hover/tab pause + momentum swipe-to-dismiss) */}
+      <div
+        aria-live="polite"
+        onPointerEnter={() => setToastsHovered(true)}
+        onPointerLeave={() => setToastsHovered(false)}
+        className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none"
+      >
+        {toasts.map((t) => (
+          <ToastItem
+            key={t.id}
+            toast={t}
+            paused={toastsHovered}
+            onDismiss={dismissToast}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <VenturePulseApp />
+    </ErrorBoundary>
+  );
+}
