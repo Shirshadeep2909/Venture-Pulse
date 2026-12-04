@@ -67,11 +67,22 @@ service cloud.firestore {
         && (!('startupCooldowns' in data) || data.startupCooldowns is map);
     }
 
+    function isValidPhotoUrl(val) {
+      return val is string
+        && val.size() <= 95000
+        && (val.size() == 0
+          || val.matches('^https://.*')
+          || val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
+    }
+
     function isValidPublicProfile(data, uid) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'city', 'region', 'verificationStatus'])
         && data.keys().hasOnly([
           'uid', 'displayName', 'photoURL', 'role', 'city', 'region',
-          'headline', 'bio', 'organization', 'linkedinUrl', 'ticketSizeInr',
+          'headline', 'bio', 'organization', 'education', 'experienceYears',
+          'pastVentures', 'languages', 'availability', 'lookingFor',
+          'preferredStages', 'skills', 'investmentThesis', 'linkedinUrl',
+          'websiteUrl', 'twitterUrl', 'githubUrl', 'ticketSizeInr',
           'focusSectors', 'verificationStatus', 'updatedAt'
         ])
         && data.uid == uid
@@ -80,11 +91,23 @@ service cloud.firestore {
         && isShortString(data.city, 1, 60)
         && isShortString(data.region, 1, 40)
         && data.verificationStatus in ['profile_linked', 'unverified']
-        && (!('photoURL' in data) || isShortString(data.photoURL, 0, 500))
+        && (!('photoURL' in data) || isValidPhotoUrl(data.photoURL))
         && (!('headline' in data) || isShortString(data.headline, 0, 140))
         && (!('bio' in data) || isShortString(data.bio, 0, 600))
         && (!('organization' in data) || isShortString(data.organization, 0, 100))
+        && (!('education' in data) || isShortString(data.education, 0, 120))
+        && (!('experienceYears' in data) || isShortString(data.experienceYears, 0, 40))
+        && (!('pastVentures' in data) || isShortString(data.pastVentures, 0, 400))
+        && (!('languages' in data) || isShortString(data.languages, 0, 120))
+        && (!('availability' in data) || isShortString(data.availability, 0, 80))
+        && (!('lookingFor' in data) || (data.lookingFor is list && data.lookingFor.size() <= 8))
+        && (!('preferredStages' in data) || (data.preferredStages is list && data.preferredStages.size() <= 6))
+        && (!('skills' in data) || isShortString(data.skills, 0, 240))
+        && (!('investmentThesis' in data) || isShortString(data.investmentThesis, 0, 400))
         && (!('linkedinUrl' in data) || isShortString(data.linkedinUrl, 0, 300))
+        && (!('websiteUrl' in data) || isShortString(data.websiteUrl, 0, 300))
+        && (!('twitterUrl' in data) || isShortString(data.twitterUrl, 0, 300))
+        && (!('githubUrl' in data) || isShortString(data.githubUrl, 0, 300))
         && (!('ticketSizeInr' in data) || isShortString(data.ticketSizeInr, 0, 60))
         && (!('focusSectors' in data) || (data.focusSectors is list && data.focusSectors.size() <= 10))
         && (!('updatedAt' in data) || isShortString(data.updatedAt, 10, 40));
@@ -308,8 +331,11 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'displayName', 'photoURL', 'role', 'city', 'region',
-          'headline', 'bio', 'organization', 'linkedinUrl',
-          'ticketSizeInr', 'focusSectors', 'verificationStatus', 'updatedAt'
+          'headline', 'bio', 'organization', 'education', 'experienceYears',
+          'pastVentures', 'languages', 'availability', 'lookingFor',
+          'preferredStages', 'skills', 'investmentThesis', 'linkedinUrl',
+          'websiteUrl', 'twitterUrl', 'githubUrl', 'ticketSizeInr',
+          'focusSectors', 'verificationStatus', 'updatedAt'
         ]);
       allow delete: if false;
     }

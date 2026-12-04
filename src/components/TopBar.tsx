@@ -55,14 +55,17 @@ export function TopBar({
     { id: 'submit', label: 'Submit Idea' },
   ];
 
-  const activeNav = view === 'dossier' ? 'showcase' : view;
+  const activeNav = view === 'dossier' ? 'showcase' : view === 'profile' ? '' : view;
 
   // Measure active nav link for GPU-composited sliding indicator (Spatial consistency)
   useEffect(() => {
     const update = () => {
       const btn = navBtnRefs.current[activeNav];
       const nav = navRef.current;
-      if (!btn || !nav) return;
+      if (!btn || !nav) {
+        setIndicator((prev) => (prev.ready ? { ...prev, ready: false } : prev));
+        return;
+      }
       const bRect = btn.getBoundingClientRect();
       const nRect = nav.getBoundingClientRect();
       setIndicator({ x: bRect.left - nRect.left, w: bRect.width, ready: true });
@@ -134,25 +137,49 @@ export function TopBar({
               <button
                 type="button"
                 onClick={() => setMenuOpen((o) => !o)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md bg-[#161616] border border-[#F7F3EE]/12 text-[#F7F3EE] hover:bg-[#202020] transition-colors whitespace-nowrap shrink-0 max-w-[200px]"
+                className="inline-flex items-center gap-2 pl-2 pr-3 py-1.5 text-xs font-semibold rounded-md bg-[#16161A] border border-[#F7F3EE]/12 text-[#F7F3EE] hover:bg-[#202026] transition-colors whitespace-nowrap shrink-0 max-w-[210px] cursor-pointer"
               >
+                <span className="w-6 h-6 rounded overflow-hidden bg-[#9E161E]/35 border border-[#F7F3EE]/15 flex items-center justify-center text-[10px] font-bold text-[#F7F3EE] shrink-0">
+                  {profile?.photoURL ? (
+                    <img
+                      src={profile.photoURL}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    (profile?.displayName || userEmail).slice(0, 2).toUpperCase()
+                  )}
+                </span>
                 <span className="truncate">{profile?.displayName || userEmail.split('@')[0]}</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-[#A8A29E] shrink-0 transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${
+                  className={`w-3.5 h-3.5 text-[#A19C96] shrink-0 transition-transform duration-150 [transition-timing-function:var(--ease-out)] ${
                     menuOpen ? 'rotate-180' : ''
                   }`}
                 />
               </button>
 
               {menuOpen && (
-                <div className="vp-popover-tr absolute right-0 mt-2 w-56 bg-[#141414]/92 border border-[#F7F3EE]/14 rounded-lg py-1.5 z-50">
-                  <div className="px-3.5 py-2 border-b border-[#F7F3EE]/10">
-                    <p className="text-xs font-semibold text-[#F7F3EE] truncate">
-                      {profile?.displayName || 'Member'}
-                    </p>
-                    <p className="text-[11px] text-[#A8A29E] capitalize truncate">
-                      {profile?.role || 'founder'} · {profile?.city || 'India'}
-                    </p>
+                <div className="vp-popover-tr absolute right-0 mt-2 w-60 bg-[#141418]/95 border border-[#F7F3EE]/14 rounded-lg py-1.5 z-50">
+                  <div className="px-3.5 py-2.5 border-b border-[#F7F3EE]/10 flex items-center gap-2.5">
+                    <span className="w-8 h-8 rounded-md overflow-hidden bg-[#9E161E]/35 border border-[#F7F3EE]/15 flex items-center justify-center text-xs font-bold text-[#F7F3EE] shrink-0">
+                      {profile?.photoURL ? (
+                        <img
+                          src={profile.photoURL}
+                          alt=""
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        (profile?.displayName || userEmail).slice(0, 2).toUpperCase()
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#F7F3EE] truncate">
+                        {profile?.displayName || 'Member'}
+                      </p>
+                      <p className="text-[11px] text-[#A19C96] capitalize truncate">
+                        {profile?.role || 'founder'} · {profile?.city || 'India'}
+                      </p>
+                    </div>
                   </div>
                   <button
                     type="button"

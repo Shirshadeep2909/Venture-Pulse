@@ -35,7 +35,7 @@ import { DashboardView } from './components/DashboardView';
 import { DossierView } from './components/DossierView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MessagesView } from './components/MessagesView';
-import { ProfileModal } from './components/ProfileModal';
+import { ProfileView } from './components/ProfileView';
 import { ShowcaseView } from './components/ShowcaseView';
 import { SubmitIdeaView } from './components/SubmitIdeaView';
 import { TopBar } from './components/TopBar';
@@ -225,7 +225,6 @@ function VenturePulseApp() {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [aiUsage, setAiUsage] = useState<AiUsageDoc | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [certificateStartup, setCertificateStartup] = useState<StartupTeaser | null>(null);
   const pendingSignupMetaRef = useRef<{ displayName?: string; role?: UserRole; city?: string } | null>(
     null
@@ -459,14 +458,14 @@ function VenturePulseApp() {
     return () => unsubs.forEach((u) => u());
   }, [user, liveStartups]);
 
-  // Combine live Firestore startups with curated India showcase samples
+  // Soft-launch mode: display curated samples only until the first real founder submits
+  const showingSamples = !startupsLoading && liveStartups.length === 0;
   const allStartups = useMemo(() => {
-    const liveIds = new Set(liveStartups.map((s) => s.id));
-    const seeded = SEEDED_INDIA_STARTUPS.map((b) => ({
+    if (liveStartups.length > 0) return liveStartups;
+    return SEEDED_INDIA_STARTUPS.map((b) => ({
       ...b.teaser,
       bookmarkCount: b.teaser.bookmarkCount + (seedBookmarkDeltas[b.teaser.id] || 0),
-    })).filter((s) => !liveIds.has(s.id));
-    return [...liveStartups, ...seeded];
+    }));
   }, [liveStartups, seedBookmarkDeltas]);
 
   const selectedStartup = useMemo(
@@ -573,17 +572,21 @@ function VenturePulseApp() {
   async function handleSaveProfile(updated: Partial<PublicProfile>) {
     if (!user || !profile) return;
     const now = new Date().toISOString();
-    const next: PublicProfile = { ...profile, ...updated, uid: user.uid, updatedAt: now };
+    const merged: PublicProfile = { ...profile, ...updated, uid: user.uid, updatedAt: now };
+    const clean = Object.fromEntries(
+      Object.entries(merged).filter(([, v]) => v !== undefined)
+    ) as PublicProfile;
     try {
-      await setDoc(doc(db, 'publicProfiles', user.uid), next);
+      await setDoc(doc(db, 'publicProfiles', user.uid), clean);
       await updateDoc(doc(db, 'users', user.uid), {
         onboardingComplete: true,
         updatedAt: now,
       }).catch(() => {});
-      setProfile(next);
+      setProfile(clean);
       notify('success', 'Profile & credibility links updated.');
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `publicProfiles/${user.uid}`);
+      throw err;
     }
   }
 
@@ -603,7 +606,7 @@ function VenturePulseApp() {
         unreadMessages={unreadMessages}
         pendingVaultRequests={pendingVaultRequests}
         onOpenAuth={() => setAuthModalOpen(true)}
-        onOpenProfile={() => setProfileModalOpen(true)}
+        onOpenProfile={() => setView('profile')}
         onSignOut={() => void handleSignOut()}
         scrollProgressRef={scrollProgressRef}
       />
@@ -613,6 +616,7 @@ function VenturePulseApp() {
           <ShowcaseView
             startups={allStartups}
             loading={startupsLoading}
+            showingSamples={showingSamples}
             currency={currency}
             onCurrencyChange={setCurrency}
             bookmarkedIds={bookmarkedIds}
@@ -693,6 +697,18 @@ function VenturePulseApp() {
             }}
           />
         )}
+
+        {view === 'profile' && (
+          <ProfileView
+            userEmail={user?.email ?? null}
+            profile={profile}
+            myPitchCount={user ? liveStartups.filter((s) => s.ownerUid === user.uid).length : 0}
+            savedCount={bookmarkedIds.size}
+            onBack={() => setView('showcase')}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onSave={handleSaveProfile}
+          />
+        )}
       </main>
 
       <footer className="border-t border-[#F7F3EE]/10 bg-[#0A0A0A]">
@@ -715,13 +731,6 @@ function VenturePulseApp() {
           if (extra) pendingSignupMetaRef.current = extra;
           notify('success', 'Signed in to VenturePulse.');
         }}
-      />
-
-      <ProfileModal
-        open={profileModalOpen}
-        profile={profile}
-        onClose={() => setProfileModalOpen(false)}
-        onSave={handleSaveProfile}
       />
 
       <CertificateModal

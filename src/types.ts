@@ -4,7 +4,7 @@ export type StartupStage = 'Idea' | 'Prototype' | 'MVP' | 'Pre-Seed' | 'Seed';
 export type AccessStatus = 'pending' | 'approved' | 'denied' | 'revoked';
 export type MilestoneStatus = 'planned' | 'in_progress' | 'completed';
 export type CurrencyDisplay = 'INR' | 'USD';
-export type AppView = 'showcase' | 'dossier' | 'submit' | 'dashboard' | 'messages';
+export type AppView = 'showcase' | 'dossier' | 'submit' | 'dashboard' | 'messages' | 'profile';
 
 export const INDIA_SECTORS = [
   'FinTech & DPI',
@@ -40,6 +40,45 @@ export const TICKET_SIZES_INR = [
   'Advisory / Sweat Equity',
 ] as const;
 
+export const EXPERIENCE_RANGES = [
+  'Student / Recent Grad',
+  '1–3 years',
+  '3–7 years',
+  '7–12 years',
+  '12+ years (Veteran)',
+] as const;
+
+export const FOUNDER_LOOKING_FOR = [
+  'Pre-Seed Capital',
+  'Seed Capital',
+  'Technical Co-Founder',
+  'GTM / Sales Co-Founder',
+  'Domain Advisors',
+  'Pilot Customers',
+  'Grants / Debt',
+] as const;
+
+export const AVAILABILITY_OPTIONS: Record<UserRole, readonly string[]> = {
+  founder: [
+    'Full-time building',
+    'Actively fundraising',
+    'Part-time / nights & weekends',
+    'Exploring next venture',
+  ],
+  investor: [
+    'Actively deploying',
+    'Selective / thematic deals',
+    'Co-investing via syndicate',
+    'Advising & mentoring founders',
+  ],
+  collaborator: [
+    'Open to co-founder roles',
+    'Advisory (2–4 hrs/week)',
+    'Fractional / consulting',
+    'Early founding engineer / operator',
+  ],
+};
+
 export interface PublicProfile {
   uid: string;
   displayName: string;
@@ -50,7 +89,19 @@ export interface PublicProfile {
   headline?: string;
   bio?: string;
   organization?: string;
+  education?: string;
+  experienceYears?: string;
+  pastVentures?: string;
+  languages?: string;
+  availability?: string;
+  lookingFor?: string[];
+  preferredStages?: string[];
+  skills?: string;
+  investmentThesis?: string;
   linkedinUrl?: string;
+  websiteUrl?: string;
+  twitterUrl?: string;
+  githubUrl?: string;
   ticketSizeInr?: string;
   focusSectors?: string[];
   verificationStatus: 'profile_linked' | 'unverified';

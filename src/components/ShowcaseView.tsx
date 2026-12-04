@@ -31,6 +31,7 @@ gsap.registerPlugin(ScrollTrigger);
 interface ShowcaseViewProps {
   startups: StartupTeaser[];
   loading: boolean;
+  showingSamples?: boolean;
   currency: CurrencyDisplay;
   onCurrencyChange: (c: CurrencyDisplay) => void;
   bookmarkedIds: Set<string>;
@@ -128,6 +129,7 @@ const PIPELINE_STEPS = [
 export function ShowcaseView({
   startups,
   loading,
+  showingSamples = false,
   currency,
   onCurrencyChange,
   bookmarkedIds,
@@ -809,6 +811,12 @@ export function ShowcaseView({
             <p className="text-sm text-[#A19C96] mt-1">
               {filtered.length} {filtered.length === 1 ? 'venture' : 'ventures'} across{' '}
               {groupedStartups.length} {groupedStartups.length === 1 ? 'category' : 'categories'}
+              {showingSamples && (
+                <span className="text-[#78716C]">
+                  {' '}
+                  · Curated samples shown until the first founder submits
+                </span>
+              )}
             </p>
           </div>
 
@@ -1153,6 +1161,14 @@ export function ShowcaseView({
 
                         <div className="p-5 flex-1 flex flex-col">
                           <div className="flex items-center gap-1.5 text-xs text-[#A19C96] truncate">
+                            {s.isSeeded && (
+                              <>
+                                <span className="font-mono uppercase tracking-[0.04em] text-[#DC4A50]">
+                                  Sample
+                                </span>
+                                <span aria-hidden="true">·</span>
+                              </>
+                            )}
                             <span>{getCategoryLabel(s.sector)}</span>
                             <span aria-hidden="true">·</span>
                             <span>{s.city}</span>
