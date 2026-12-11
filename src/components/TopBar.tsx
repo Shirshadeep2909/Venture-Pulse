@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut, Menu, User, X } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, Shield, User, X } from 'lucide-react';
 import type { AppView, PublicProfile } from '../types';
 
 interface TopBarProps {
   view: AppView;
   onNavigate: (view: AppView) => void;
   userEmail: string | null;
+  isAdmin?: boolean;
   profile: PublicProfile | null;
   unreadMessages: number;
   pendingVaultRequests: number;
   onOpenAuth: () => void;
   onOpenProfile: () => void;
+  onOpenAdmin?: () => void;
   onSignOut: () => void;
   scrollProgressRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -19,11 +21,13 @@ export function TopBar({
   view,
   onNavigate,
   userEmail,
+  isAdmin = false,
   profile,
   unreadMessages,
   pendingVaultRequests,
   onOpenAuth,
   onOpenProfile,
+  onOpenAdmin,
   onSignOut,
   scrollProgressRef,
 }: TopBarProps) {
@@ -55,7 +59,8 @@ export function TopBar({
     { id: 'submit', label: 'Submit Idea' },
   ];
 
-  const activeNav = view === 'dossier' ? 'showcase' : view === 'profile' ? '' : view;
+  const activeNav =
+    view === 'dossier' ? 'showcase' : view === 'profile' || view === 'admin' ? '' : view;
 
   // Measure active nav link for GPU-composited sliding indicator (Spatial consistency)
   useEffect(() => {
@@ -192,6 +197,19 @@ export function TopBar({
                     <User className="w-3.5 h-3.5" />
                     Profile &amp; credibility
                   </button>
+                  {isAdmin && onOpenAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenAdmin();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-[#DC4A50] hover:bg-[#F7F3EE]/5 text-left font-medium"
+                    >
+                      <Shield className="w-3.5 h-3.5" />
+                      Admin Console
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

@@ -20,6 +20,7 @@ import {
   type StartupTeaser,
 } from '../types';
 import { HERO_IMAGE } from '../data/seedStartups';
+import { trackEvent } from '../lib/analytics';
 import { formatFunding, protectionShortLabel } from '../lib/utils';
 import { MediaImage } from './MediaImage';
 import { ScoreRing } from './ScoreRing';
@@ -154,6 +155,30 @@ export function ShowcaseView({
   const [minScore, setMinScore] = useState(0);
   const [sortBy, setSortBy] = useState<SortOption>('score');
   const [showFilters, setShowFilters] = useState(true);
+
+  // Debounced search query logging (privacy-safe aggregate interest tracking)
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) return;
+    const timer = window.setTimeout(() => {
+      trackEvent({
+        eventType: 'search_query',
+        view: 'showcase',
+        label: trimmed,
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  // Track category filter selections
+  useEffect(() => {
+    if (sectorFilter === 'all') return;
+    trackEvent({
+      eventType: 'sector_filter',
+      view: 'showcase',
+      label: getCategoryLabel(sectorFilter),
+    });
+  }, [sectorFilter]);
 
   const spotlight = useMemo(() => {
     if (startups.length === 0) return null;

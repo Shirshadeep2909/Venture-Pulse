@@ -4,7 +4,7 @@ export type StartupStage = 'Idea' | 'Prototype' | 'MVP' | 'Pre-Seed' | 'Seed';
 export type AccessStatus = 'pending' | 'approved' | 'denied' | 'revoked';
 export type MilestoneStatus = 'planned' | 'in_progress' | 'completed';
 export type CurrencyDisplay = 'INR' | 'USD';
-export type AppView = 'showcase' | 'dossier' | 'submit' | 'dashboard' | 'messages' | 'profile';
+export type AppView = 'showcase' | 'dossier' | 'submit' | 'dashboard' | 'messages' | 'profile' | 'admin';
 
 export const INDIA_SECTORS = [
   'FinTech & DPI',
@@ -257,6 +257,7 @@ export interface ParticipantSnapshot {
   role: UserRole;
   city?: string;
   organization?: string;
+  photoURL?: string;
 }
 
 export interface ConversationThread {
@@ -268,11 +269,21 @@ export interface ConversationThread {
   startupStage?: string;
   startupCity?: string;
   startupScore?: number;
+  isSampleThread?: boolean;
   lastMessageText?: string;
   lastSenderId?: string;
   lastMessageAt?: string;
   unreadBy?: Record<string, boolean>;
+  lastReadAt?: Record<string, string>;
+  typingBy?: Record<string, number>;
+  blockedBy?: Record<string, boolean>;
   createdAt: string;
+}
+
+export interface MessageReplyRef {
+  id: string;
+  senderName: string;
+  snippet: string;
 }
 
 export interface ChatMessage {
@@ -281,6 +292,10 @@ export interface ChatMessage {
   senderName: string;
   body: string;
   tag?: 'General' | 'Investment Inquiry' | 'Collaboration' | 'Vault Question';
+  replyTo?: MessageReplyRef;
+  integrityHash?: string;
+  deleted?: boolean;
+  deletedAt?: string;
   createdAt: string;
 }
 
@@ -289,3 +304,37 @@ export interface ToastNotice {
   tone: 'success' | 'info' | 'warning' | 'error';
   message: string;
 }
+
+export type AnalyticsEventType =
+  | 'page_view'
+  | 'dossier_view'
+  | 'sector_filter'
+  | 'search_query'
+  | 'bookmark'
+  | 'message_started'
+  | 'pitch_submitted'
+  | 'signup';
+
+export interface AnalyticsEvent {
+  id: string;
+  eventType: AnalyticsEventType;
+  sessionId: string;
+  uid?: string;
+  view: Exclude<AppView, 'admin'>;
+  label?: string;
+  targetId?: string;
+  device: 'mobile' | 'tablet' | 'desktop';
+  referrer: string;
+  dateKey: string;
+  createdAt: string;
+}
+
+export interface PrivateUserRecord {
+  uid: string;
+  email: string;
+  provider?: string;
+  onboardingComplete: boolean;
+  createdAt: string;
+  updatedAt?: string;
+}
+

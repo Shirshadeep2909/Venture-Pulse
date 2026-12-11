@@ -245,12 +245,36 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["senderUid", "senderName", "body", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Append-only privacy-safe site traffic and aggregate interaction event readable only by the platform admin.",
+      "type": "object",
+      "properties": {
+        "eventType": {
+          "type": "string",
+          "enum": ["page_view", "dossier_view", "sector_filter", "search_query", "bookmark", "message_started", "pitch_submitted", "signup"]
+        },
+        "sessionId": { "type": "string", "minLength": 8, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "view": {
+          "type": "string",
+          "enum": ["showcase", "dossier", "submit", "dashboard", "messages", "profile"]
+        },
+        "label": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "device": { "type": "string", "enum": ["mobile", "tablet", "desktop"] },
+        "referrer": { "type": "string", "maxLength": 100 },
+        "dateKey": { "type": "string", "minLength": 8, "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "sessionId", "view", "device", "referrer", "dateKey", "createdAt"]
     }
   },
   "firestore": {
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/PrivateUser" },
-      "description": "Private owner-only user PII."
+      "description": "Private owner-only user PII (also readable by verified platform admin)."
     },
     "/aiUsage/{uid}": {
       "schema": { "$ref": "#/entities/AiUsage" },
@@ -295,6 +319,10 @@
     "/conversations/{threadId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/Message" },
       "description": "Real-time messages within a participant-scoped thread."
+    },
+    "/analyticsEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Append-only privacy-safe visitor analytics events readable strictly by admin."
     }
   }
 }

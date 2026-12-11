@@ -16,6 +16,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'sujatabasab73@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -251,13 +257,15 @@ service cloud.firestore {
       return data.keys().hasAll(['participantIds', 'participants', 'startupId', 'startupTitle', 'createdAt'])
         && data.keys().hasOnly([
           'participantIds', 'participants', 'startupId', 'startupTitle',
-          'startupStage', 'startupCity', 'startupScore', 'lastMessageText',
-          'lastSenderId', 'lastMessageAt', 'unreadBy', 'createdAt'
+          'startupStage', 'startupCity', 'startupScore', 'isSampleThread',
+          'lastMessageText', 'lastSenderId', 'lastMessageAt',
+          'unreadBy', 'lastReadAt', 'typingBy', 'blockedBy', 'createdAt'
         ])
         && data.participantIds is list
         && data.participantIds.size() == 2
         && data.participantIds[0] is string
         && data.participantIds[1] is string
+        && data.participantIds[0] != data.participantIds[1]
         && data.participants is map
         && isValidId(data.startupId)
         && isShortString(data.startupTitle, 1, 90)
@@ -265,20 +273,47 @@ service cloud.firestore {
         && (!('startupStage' in data) || isShortString(data.startupStage, 0, 30))
         && (!('startupCity' in data) || isShortString(data.startupCity, 0, 60))
         && (!('startupScore' in data) || (data.startupScore is number && data.startupScore >= 0 && data.startupScore <= 100))
+        && (!('isSampleThread' in data) || data.isSampleThread is bool)
         && (!('lastMessageText' in data) || isShortString(data.lastMessageText, 0, 300))
         && (!('lastSenderId' in data) || isShortString(data.lastSenderId, 0, 128))
         && (!('lastMessageAt' in data) || isShortString(data.lastMessageAt, 10, 40))
-        && (!('unreadBy' in data) || data.unreadBy is map);
+        && (!('unreadBy' in data) || data.unreadBy is map)
+        && (!('lastReadAt' in data) || data.lastReadAt is map)
+        && (!('typingBy' in data) || data.typingBy is map)
+        && (!('blockedBy' in data) || data.blockedBy is map);
+    }
+
+    function isValidReplyRef(ref) {
+      return ref is map
+        && ref.keys().hasOnly(['id', 'senderName', 'snippet'])
+        && isShortString(ref.id, 1, 128)
+        && isShortString(ref.senderName, 1, 80)
+        && isShortString(ref.snippet, 1, 180);
     }
 
     function isValidMessage(data) {
       return data.keys().hasAll(['senderUid', 'senderName', 'body', 'createdAt'])
-        && data.keys().hasOnly(['senderUid', 'senderName', 'body', 'tag', 'createdAt'])
+        && data.keys().hasOnly([
+          'senderUid', 'senderName', 'body', 'tag', 'replyTo',
+          'integrityHash', 'deleted', 'deletedAt', 'createdAt'
+        ])
         && isShortString(data.senderUid, 1, 128)
         && isShortString(data.senderName, 1, 80)
-        && isShortString(data.body, 1, 2000)
+        && data.body is string
+        && ((data.get('deleted', false) == true && data.body.size() == 0)
+            || (data.get('deleted', false) == false && data.body.size() >= 1 && data.body.size() <= 2000))
         && isShortString(data.createdAt, 10, 40)
-        && (!('tag' in data) || data.tag in ['General', 'Investment Inquiry', 'Collaboration', 'Vault Question']);
+        && (!('tag' in data) || data.tag in ['General', 'Investment Inquiry', 'Collaboration', 'Vault Question'])
+        && (!('replyTo' in data) || isValidReplyRef(data.replyTo))
+        && (!('integrityHash' in data) || isShortString(data.integrityHash, 16, 64))
+        && (!('deleted' in data) || data.deleted is bool)
+        && (!('deletedAt' in data) || isShortString(data.deletedAt, 10, 40));
+    }
+
+    function threadNotBlocked(threadData) {
+      return !('blockedBy' in threadData)
+        || (threadData.blockedBy.get(threadData.participantIds[0], false) == false
+            && threadData.blockedBy.get(threadData.participantIds[1], false) == false);
     }
 
     // Helper: startup parent document
@@ -296,10 +331,32 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/startups/$(startupId)/accessGrants/$(request.auth.uid)).data.status == 'approved';
     }
 
-    // 1. Private User PII (strictly owner-only)
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll(['eventType', 'sessionId', 'view', 'device', 'referrer', 'dateKey', 'createdAt'])
+        && data.keys().hasOnly([
+          'eventType', 'sessionId', 'uid', 'view', 'label',
+          'targetId', 'device', 'referrer', 'dateKey', 'createdAt'
+        ])
+        && data.eventType in [
+          'page_view', 'dossier_view', 'sector_filter', 'search_query',
+          'bookmark', 'message_started', 'pitch_submitted', 'signup'
+        ]
+        && isShortString(data.sessionId, 8, 64)
+        && data.sessionId.matches('^[a-zA-Z0-9_\\-]+$')
+        && (!('uid' in data) || (isSignedIn() && data.uid == request.auth.uid))
+        && data.view in ['showcase', 'dossier', 'submit', 'dashboard', 'messages', 'profile']
+        && (!('label' in data) || isShortString(data.label, 1, 80))
+        && (!('targetId' in data) || isValidId(data.targetId))
+        && data.device in ['mobile', 'tablet', 'desktop']
+        && isShortString(data.referrer, 1, 100)
+        && isShortString(data.dateKey, 8, 10)
+        && isShortString(data.createdAt, 10, 40);
+    }
+
+    // 1. Private User PII (strictly owner-only or verified platform admin)
     match /users/{uid} {
-      allow get: if isValidId(uid) && isOwner(uid);
-      allow list: if false;
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
       allow create: if isValidId(uid) && isOwner(uid) && isValidPrivateUser(incoming(), uid);
       allow update: if isValidId(uid) && isOwner(uid)
         && isValidPrivateUser(incoming(), uid)
@@ -309,10 +366,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // 2. AI Free-Tier Usage Quota (strictly owner-only)
+    // 2. AI Free-Tier Usage Quota (strictly owner-only or verified platform admin)
     match /aiUsage/{uid} {
-      allow get: if isValidId(uid) && isOwner(uid);
-      allow list: if false;
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
       allow create: if isValidId(uid) && isOwner(uid) && isValidAiUsage(incoming(), uid);
       allow update: if isValidId(uid) && isOwner(uid)
         && isValidAiUsage(incoming(), uid)
@@ -370,7 +427,8 @@ service cloud.firestore {
             && (incoming().bookmarkCount == existing().bookmarkCount + 1
                 || (existing().bookmarkCount > 0 && incoming().bookmarkCount == existing().bookmarkCount - 1)))
         );
-      allow delete: if isSignedIn() && isValidId(startupId) && existing().ownerUid == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(startupId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
 
       // 4a. Confidential IP Vault (Master Gate: strictly locked!)
       match /vault/{docId} {
@@ -484,7 +542,7 @@ service cloud.firestore {
     // 6. Secure 1-on-1 Conversations (Strictly Participant-Only)
     match /conversations/{threadId} {
       allow get: if isSignedIn() && isValidId(threadId)
-        && request.auth.uid in existing().participantIds;
+        && (resource == null || request.auth.uid in existing().participantIds);
       allow list: if isSignedIn()
         && request.auth.uid in resource.data.participantIds;
       allow create: if isSignedIn() && isValidId(threadId)
@@ -497,7 +555,8 @@ service cloud.firestore {
         && incoming().startupId == existing().startupId
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'lastMessageText', 'lastSenderId', 'lastMessageAt', 'unreadBy', 'participants'
+          'lastMessageText', 'lastSenderId', 'lastMessageAt',
+          'unreadBy', 'lastReadAt', 'typingBy', 'blockedBy', 'participants'
         ]);
       allow delete: if false;
 
@@ -508,10 +567,29 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/conversations/$(threadId)).data.participantIds;
         allow create: if isSignedIn() && isValidId(threadId) && isValidId(messageId)
           && isValidMessage(incoming())
+          && incoming().get('deleted', false) == false
           && incoming().senderUid == request.auth.uid
-          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(threadId)).data.participantIds;
-        allow update, delete: if false;
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(threadId)).data.participantIds
+          && threadNotBlocked(get(/databases/$(database)/documents/conversations/$(threadId)).data);
+        allow update: if isSignedIn() && isValidId(threadId) && isValidId(messageId)
+          && isValidMessage(incoming())
+          && existing().senderUid == request.auth.uid
+          && incoming().senderUid == existing().senderUid
+          && incoming().createdAt == existing().createdAt
+          && existing().get('deleted', false) == false
+          && incoming().deleted == true
+          && incoming().body == ''
+          && incoming().diff(existing()).affectedKeys().hasOnly(['body', 'deleted', 'deletedAt']);
+        allow delete: if false;
       }
+    }
+
+    // 7. Privacy-Safe Visitor Analytics (append-only create, admin-only read)
+    match /analyticsEvents/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId) && isValidAnalyticsEvent(incoming());
+      allow update, delete: if false;
     }
 
     // Collection group rule not needed; owner queries their startups' subcollections directly

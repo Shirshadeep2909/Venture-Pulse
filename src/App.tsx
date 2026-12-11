@@ -18,6 +18,7 @@ import {
 import { X } from 'lucide-react';
 import { auth, db, handleFirestoreError, OperationType } from './lib/firebase';
 import { SEEDED_INDIA_STARTUPS } from './data/seedStartups';
+import { initAnalytics, isAdminEmail, trackEvent } from './lib/analytics';
 import { getDeterministicThreadId, getUtcToday } from './lib/utils';
 import type {
   AiUsageDoc,
@@ -29,6 +30,7 @@ import type {
   ToastNotice,
   UserRole,
 } from './types';
+import { AdminView } from './components/AdminView';
 import { AuthModal } from './components/AuthModal';
 import { CertificateModal } from './components/CertificateModal';
 import { DashboardView } from './components/DashboardView';
@@ -278,6 +280,17 @@ function VenturePulseApp() {
     return () => clearTimeout(timer);
   }, [view, selectedStartupId]);
 
+  // Initialize Google Analytics 4 once on mount
+  useEffect(() => {
+    initAnalytics();
+  }, []);
+
+  // Track view changes (both GA4 and privacy-safe Firestore aggregate log)
+  useEffect(() => {
+    if (view === 'admin') return;
+    trackEvent({ eventType: 'page_view', view });
+  }, [view]);
+
   // Listen to Firebase Auth state and bootstrap user/profile docs
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
@@ -309,6 +322,11 @@ function VenturePulseApp() {
             onboardingComplete: Boolean(extra?.role),
             createdAt: now,
             updatedAt: now,
+          });
+          trackEvent({
+            eventType: 'signup',
+            view: 'showcase',
+            label: extra?.role || 'founder',
           });
         }
 
@@ -511,6 +529,12 @@ function VenturePulseApp() {
           }).catch(() => {});
         }
         triggerHaptic(10);
+        trackEvent({
+          eventType: 'bookmark',
+          view,
+          label: startup.title,
+          targetId: startup.id,
+        });
         notify('success', `Saved ${startup.title} to your watchlist.`);
       }
     } catch (err) {
@@ -521,6 +545,7 @@ function VenturePulseApp() {
   async function handleStartMessage(startup: StartupTeaser) {
     if (!user || !profile) {
       setAuthModalOpen(true);
+      notify('info', 'Sign in to start a private conversation with the founder.');
       return;
     }
     if (startup.ownerUid === user.uid) {
@@ -529,11 +554,19 @@ function VenturePulseApp() {
     }
 
     const threadId = getDeterministicThreadId(user.uid, startup.ownerUid, startup.id);
+    const alreadyLoaded = threads.find((t) => t.id === threadId);
+    if (alreadyLoaded) {
+      setActiveThreadId(threadId);
+      setView('messages');
+      return;
+    }
+
     const threadRef = doc(db, 'conversations', threadId);
     try {
-      const existing = await getDoc(threadRef);
-      if (!existing.exists()) {
+      const existing = await getDoc(threadRef).catch(() => null);
+      if (!existing || !existing.exists()) {
         const now = new Date().toISOString();
+        const myPhoto = profile.photoURL && profile.photoURL.startsWith('https://') ? profile.photoURL : '';
         await setDoc(threadRef, {
           participantIds: [user.uid, startup.ownerUid],
           participants: {
@@ -542,6 +575,7 @@ function VenturePulseApp() {
               role: profile.role,
               city: profile.city,
               organization: profile.organization || '',
+              ...(myPhoto ? { photoURL: myPhoto } : {}),
             },
             [startup.ownerUid]: {
               displayName: startup.ownerName,
@@ -555,17 +589,27 @@ function VenturePulseApp() {
           startupStage: startup.stage,
           startupCity: startup.city,
           startupScore: startup.aiScore,
+          isSampleThread: Boolean(startup.isSeeded),
           lastMessageText: '',
           lastSenderId: user.uid,
           lastMessageAt: now,
           unreadBy: { [user.uid]: false, [startup.ownerUid]: false },
+          lastReadAt: { [user.uid]: now },
+          blockedBy: { [user.uid]: false, [startup.ownerUid]: false },
           createdAt: now,
+        });
+        trackEvent({
+          eventType: 'message_started',
+          view: 'messages',
+          label: startup.title,
+          targetId: startup.id,
         });
       }
       setActiveThreadId(threadId);
       setView('messages');
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `conversations/${threadId}`);
+      notify('error', 'Could not open conversation. Please try again in a moment.');
     }
   }
 
@@ -602,11 +646,13 @@ function VenturePulseApp() {
         view={view}
         onNavigate={(next) => setView(next)}
         userEmail={user?.email ?? null}
+        isAdmin={isAdminEmail(user?.email)}
         profile={profile}
         unreadMessages={unreadMessages}
         pendingVaultRequests={pendingVaultRequests}
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenProfile={() => setView('profile')}
+        onOpenAdmin={() => setView('admin')}
         onSignOut={() => void handleSignOut()}
         scrollProgressRef={scrollProgressRef}
       />
@@ -622,6 +668,13 @@ function VenturePulseApp() {
             bookmarkedIds={bookmarkedIds}
             onToggleBookmark={(s) => void handleToggleBookmark(s)}
             onOpenDossier={(id) => {
+              const target = allStartups.find((s) => s.id === id);
+              trackEvent({
+                eventType: 'dossier_view',
+                view: 'dossier',
+                label: target?.title || id,
+                targetId: id,
+              });
               setSelectedStartupId(id);
               setView('dossier');
             }}
@@ -655,6 +708,11 @@ function VenturePulseApp() {
             currency={currency}
             onOpenAuth={() => setAuthModalOpen(true)}
             onCreated={(id) => {
+              trackEvent({
+                eventType: 'pitch_submitted',
+                view: 'submit',
+                targetId: id,
+              });
               setSelectedStartupId(id);
               setView('dossier');
             }}
@@ -688,13 +746,16 @@ function VenturePulseApp() {
             currentUid={user?.uid ?? null}
             currentProfile={profile}
             threads={threads}
+            startups={allStartups}
             activeThreadId={activeThreadId}
             onSelectThread={(id) => setActiveThreadId(id)}
+            onStartMessage={(s) => void handleStartMessage(s)}
             onOpenAuth={() => setAuthModalOpen(true)}
             onOpenDossier={(id) => {
               setSelectedStartupId(id);
               setView('dossier');
             }}
+            onNotify={notify}
           />
         )}
 
@@ -707,6 +768,22 @@ function VenturePulseApp() {
             onBack={() => setView('showcase')}
             onOpenAuth={() => setAuthModalOpen(true)}
             onSave={handleSaveProfile}
+          />
+        )}
+
+        {view === 'admin' && (
+          <AdminView
+            userEmail={user?.email ?? null}
+            emailVerified={Boolean(user?.emailVerified)}
+            liveStartups={liveStartups}
+            currency={currency}
+            onBack={() => setView('showcase')}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onOpenDossier={(id) => {
+              setSelectedStartupId(id);
+              setView('dossier');
+            }}
+            onNotify={notify}
           />
         )}
       </main>
