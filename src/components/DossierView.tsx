@@ -23,6 +23,8 @@ import {
   FileSignature,
   Lock,
   MessageSquare,
+  Pencil,
+  Share2,
   ShieldCheck,
   Star,
   Trash2,
@@ -59,8 +61,10 @@ import type {
   PublicProfile,
   StartupTeaser,
   StartupVault,
+  UserRole,
 } from '../types';
 import { MediaImage } from './MediaImage';
+import type { ProfileLookupRequest } from './PublicProfileModal';
 import { ScoreRing } from './ScoreRing';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -77,6 +81,8 @@ interface DossierViewProps {
   onOpenAuth: () => void;
   onStartMessage: (startup: StartupTeaser) => void;
   onOpenCertificate: (startup: StartupTeaser) => void;
+  onEditStartup?: (startup: StartupTeaser) => void;
+  onInspectProfile: (req: ProfileLookupRequest) => void;
   onNotify: (tone: 'success' | 'info' | 'warning' | 'error', message: string) => void;
 }
 
@@ -92,6 +98,8 @@ export function DossierView({
   onOpenAuth,
   onStartMessage,
   onOpenCertificate,
+  onEditStartup,
+  onInspectProfile,
   onNotify,
 }: DossierViewProps) {
   const dossierRef = useRef<HTMLDivElement>(null);
@@ -448,6 +456,16 @@ export function DossierView({
 
   const tone = scoreToneClass(startup.aiScore);
 
+  async function handleCopyShareLink() {
+    const url = `${window.location.origin}/startup/${encodeURIComponent(startup.id)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      onNotify('success', 'Shareable startup link copied.');
+    } catch {
+      onNotify('info', `Share link: ${url}`);
+    }
+  }
+
   return (
     <div ref={dossierRef} className="max-w-[1160px] mx-auto px-4 sm:px-6 py-8 pb-20 space-y-10">
       {/* Top breadcrumb + actions */}
@@ -496,6 +514,26 @@ export function DossierView({
             {isBookmarked ? 'Saved' : 'Save'} ({startup.bookmarkCount || 0})
           </button>
 
+          <button
+            type="button"
+            onClick={() => void handleCopyShareLink()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-[#16161A] border border-white/10 text-[#D6D3CE] hover:text-[#F7F3EE] hover:bg-[#202026] transition-colors cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            Share
+          </button>
+
+          {isOwner && !isSeeded && onEditStartup && (
+            <button
+              type="button"
+              onClick={() => onEditStartup(startup)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#202026] border border-white/15 text-[#F7F3EE] hover:bg-[#2A2A32] transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#DC4A50]" />
+              Edit Pitch &amp; Vault
+            </button>
+          )}
+
           {!isOwner && (
             <button
               type="button"
@@ -525,7 +563,7 @@ export function DossierView({
 
         <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#A19C96]">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#B0ABA4]">
               <span>{startup.sector}</span>
               <span aria-hidden="true">·</span>
               <span>{startup.city}, India</span>
@@ -535,33 +573,49 @@ export function DossierView({
               <span className="text-[#A78BFA]">{protectionLabel(startup.protectionMode)}</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl font-bold text-[#F7F3EE] leading-tight">
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.025em] text-[#F7F3EE] leading-[1.12]">
               {startup.title}
             </h1>
-            <p className="text-base text-[#D6D3CE] leading-relaxed">{startup.tagline}</p>
-            <p className="text-xs text-[#A19C96]">
-              Founded by <strong className="text-[#F7F3EE]">{startup.ownerName}</strong> · Timestamped{' '}
-              {formatShortDate(startup.createdAt)}
+            <p className="text-[15.5px] sm:text-base text-[#DEDAD4] leading-[1.6]">{startup.tagline}</p>
+            <p className="text-xs font-medium text-[#A8A29C]">
+              Founded by{' '}
+              <button
+                type="button"
+                onClick={() =>
+                  onInspectProfile({
+                    uid: startup.ownerUid,
+                    fallbackName: startup.ownerName,
+                    fallbackRole: (startup.ownerRole as UserRole) || 'founder',
+                    fallbackCity: startup.city,
+                    isSeeded,
+                  })
+                }
+                className="font-semibold text-[#F7F3EE] hover:text-[#DC4A50] hover:underline cursor-pointer"
+              >
+                {startup.ownerName}
+              </button>{' '}
+              · Timestamped{' '}
+              <span className="font-mono tabular-nums">{formatShortDate(startup.createdAt)}</span>
               {isSeeded ? ' · Curated India showcase sample' : ''}
             </p>
           </div>
 
           <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/[0.08]">
             <div>
-              <p className="text-xs text-[#A19C96]">Funding target</p>
-              <p className="font-mono tabular-nums text-lg font-semibold text-[#F7F3EE] mt-0.5">
+              <p className="text-xs font-medium text-[#B0ABA4]">Funding target</p>
+              <p className="font-mono tabular-nums text-xl sm:text-[22px] font-semibold tracking-tight text-[#F7F3EE] mt-1">
                 {formatFunding(startup.fundingGoalInr, currency)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#A19C96]">AI potential rating</p>
-              <p className={`font-mono tabular-nums text-lg font-semibold mt-0.5 ${tone.text}`}>
+              <p className="text-xs font-medium text-[#B0ABA4]">AI potential rating</p>
+              <p className={`font-mono tabular-nums text-xl sm:text-[22px] font-semibold tracking-tight mt-1 ${tone.text}`}>
                 {startup.evaluationStatus === 'pending_quota' ? 'Pending' : `${startup.aiScore} / 100`}
               </p>
             </div>
             <div>
-              <p className="text-xs text-[#A19C96]">Roadmap shipped</p>
-              <p className="font-mono tabular-nums text-lg font-semibold text-[#34D399] mt-0.5">
+              <p className="text-xs font-medium text-[#B0ABA4]">Roadmap shipped</p>
+              <p className="font-mono tabular-nums text-xl sm:text-[22px] font-semibold tracking-tight text-[#34D399] mt-1">
                 {startup.milestoneProgress ?? 0}%
               </p>
             </div>
@@ -698,14 +752,16 @@ export function DossierView({
                 </ResponsiveContainer>
               </div>
 
-              <div className="lg:col-span-7 space-y-3.5">
+              <div className="lg:col-span-7 space-y-4">
                 {aiEval.factors.map((f) => (
                   <div key={f.name} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center justify-between text-[13px]">
                       <span className="font-semibold text-[#F7F3EE]">{f.name}</span>
-                      <span className="font-mono tabular-nums text-[#DC4A50]">{f.score} / 100</span>
+                      <span className="font-mono tabular-nums font-semibold tracking-tight text-[#DC4A50]">
+                        {f.score} / 100
+                      </span>
                     </div>
-                    <p className="text-xs text-[#A19C96] leading-relaxed">{f.rationale}</p>
+                    <p className="text-[13px] text-[#B0ABA4] leading-[1.55]">{f.rationale}</p>
                   </div>
                 ))}
               </div>
@@ -1087,7 +1143,21 @@ export function DossierView({
                 <div key={item.id} className="py-4 first:pt-0 last:pb-0 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-1.5 text-[#A19C96]">
-                      <span className="font-semibold text-[#F7F3EE]">{item.authorName}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onInspectProfile({
+                            uid: item.authorUid,
+                            fallbackName: item.authorName,
+                            fallbackRole: item.authorRole,
+                            fallbackOrg: item.authorOrg,
+                            isSeeded,
+                          })
+                        }
+                        className="font-semibold text-[#F7F3EE] hover:text-[#DC4A50] hover:underline cursor-pointer"
+                      >
+                        {item.authorName}
+                      </button>
                       <span aria-hidden="true">·</span>
                       <span className="capitalize">{item.authorRole}</span>
                       {item.authorOrg && (

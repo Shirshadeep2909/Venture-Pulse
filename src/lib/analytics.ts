@@ -145,9 +145,15 @@ export function trackEvent({ eventType, view, label, targetId }: TrackEventInput
   // 1. Forward to Google Analytics 4 if configured
   if (activeMeasurementId && typeof window.gtag === 'function') {
     if (eventType === 'page_view') {
+      const pagePath =
+        view === 'dossier' && cleanTargetId
+          ? `/startup/${cleanTargetId}`
+          : view === 'showcase'
+            ? '/'
+            : `/${view}`;
       window.gtag('event', 'page_view', {
         page_title: `VenturePulse · ${view}`,
-        page_path: `/${view}`,
+        page_path: pagePath,
       });
     } else {
       window.gtag('event', eventType, {

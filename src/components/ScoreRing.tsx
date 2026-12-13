@@ -43,8 +43,8 @@ export function ScoreRing({ score, size = 56, stroke = 4, pending = false }: Sco
         />
       </svg>
       <span
-        className={`absolute font-mono tabular-nums font-semibold ${
-          size >= 76 ? 'text-xl' : size >= 56 ? 'text-sm' : 'text-xs'
+        className={`absolute font-mono tabular-nums font-semibold leading-none tracking-tight ${
+          size >= 76 ? 'text-2xl' : size >= 56 ? 'text-sm' : 'text-[13px]'
         } ${pending ? 'text-[#A19C96]' : tone.text}`}
       >
         {pending ? '—' : clamped}

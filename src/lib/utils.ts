@@ -344,3 +344,58 @@ export function getDeterministicThreadId(uidA: string, uidB: string, startupId: 
   const [first, second] = [uidA, uidB].sort();
   return `${first}_${second}_${startupId}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
 }
+
+const MAX_COVER_DATA_URL_LENGTH = 140_000;
+
+export async function compressCoverImageFile(file: File): Promise<string> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('Please upload a JPG, PNG, or WebP image.');
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error('Image must be under 12 MB.');
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not read the selected image.'));
+      el.src = objectUrl;
+    });
+
+    const targetW = 720;
+    const targetH = 540; // 4:3 showcase card ratio
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas is unavailable in this browser.');
+
+    const srcRatio = img.width / img.height;
+    const dstRatio = targetW / targetH;
+    let sx = 0;
+    let sy = 0;
+    let sw = img.width;
+    let sh = img.height;
+    if (srcRatio > dstRatio) {
+      sw = img.height * dstRatio;
+      sx = (img.width - sw) / 2;
+    } else if (srcRatio < dstRatio) {
+      sh = img.width / dstRatio;
+      sy = (img.height - sh) / 2;
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+    for (const q of [0.82, 0.72, 0.6, 0.48]) {
+      const dataUrl = canvas.toDataURL('image/jpeg', q);
+      if (dataUrl.length <= MAX_COVER_DATA_URL_LENGTH) {
+        return dataUrl;
+      }
+    }
+    throw new Error('Could not compress image small enough. Try a simpler photo.');
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+

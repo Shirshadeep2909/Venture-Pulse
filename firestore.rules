@@ -81,6 +81,14 @@ service cloud.firestore {
           || val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
     }
 
+    function isValidCoverImage(val) {
+      return val is string
+        && val.size() <= 160000
+        && (val.size() == 0
+          || (val.size() <= 400 && (val.matches('^https://.*') || val.matches('^/.*')))
+          || val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
+    }
+
     function isValidPublicProfile(data, uid) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'city', 'region', 'verificationStatus'])
         && data.keys().hasOnly([
@@ -149,7 +157,7 @@ service cloud.firestore {
         && isShortString(data.originHash, 16, 64)
         && isShortString(data.createdAt, 10, 40)
         && (!('ownerRole' in data) || isShortString(data.ownerRole, 1, 30))
-        && (!('coverImage' in data) || isShortString(data.coverImage, 0, 400))
+        && (!('coverImage' in data) || isValidCoverImage(data.coverImage))
         && (!('seeking' in data) || (data.seeking is list && data.seeking.size() <= 6))
         && (!('bookmarkCount' in data) || (data.bookmarkCount is number && data.bookmarkCount >= 0))
         && (!('milestoneProgress' in data) || (data.milestoneProgress is number && data.milestoneProgress >= 0 && data.milestoneProgress <= 100))

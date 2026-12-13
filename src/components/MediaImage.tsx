@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Layers } from 'lucide-react';
 
 interface MediaImageProps {
@@ -6,10 +6,21 @@ interface MediaImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  priority?: boolean;
 }
 
-export function MediaImage({ src, alt, className = '', fallbackTitle }: MediaImageProps) {
+export function MediaImage({
+  src,
+  alt,
+  className = '',
+  fallbackTitle,
+  priority = false,
+}: MediaImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (
@@ -35,7 +46,7 @@ export function MediaImage({ src, alt, className = '', fallbackTitle }: MediaIma
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
     />
   );
 }

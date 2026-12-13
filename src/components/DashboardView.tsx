@@ -16,11 +16,13 @@ import {
   Check,
   Download,
   ExternalLink,
+  Pencil,
   Plus,
   RefreshCw,
   Shield,
   ShieldOff,
   Trash2,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -48,6 +50,7 @@ import type {
   StartupTeaser,
   StartupVault,
 } from '../types';
+import type { ProfileLookupRequest } from './PublicProfileModal';
 import { ScoreRing } from './ScoreRing';
 
 interface DashboardViewProps {
@@ -62,6 +65,8 @@ interface DashboardViewProps {
   onOpenSubmit: () => void;
   onToggleBookmark: (startup: StartupTeaser) => void;
   onOpenCertificate: (startup: StartupTeaser) => void;
+  onEditStartup: (startup: StartupTeaser) => void;
+  onInspectProfile: (req: ProfileLookupRequest) => void;
   onNotify: (tone: 'success' | 'info' | 'warning' | 'error', message: string) => void;
 }
 
@@ -163,6 +168,8 @@ export function DashboardView({
   onOpenSubmit,
   onToggleBookmark,
   onOpenCertificate,
+  onEditStartup,
+  onInspectProfile,
   onNotify,
 }: DashboardViewProps) {
   const [tab, setTab] = useState<DashTab>('startups');
@@ -585,34 +592,34 @@ export function DashboardView({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 bg-[#16161A] border border-white/[0.08] rounded-xl p-5">
         <div>
-          <p className="text-xs text-[#A19C96]">My startups</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#F7F3EE] mt-1">
+          <p className="text-xs font-medium text-[#B0ABA4]">My startups</p>
+          <p className="font-mono tabular-nums text-2xl sm:text-[26px] font-semibold tracking-tight text-[#F7F3EE] mt-1">
             {myStartups.length}
           </p>
         </div>
         <div>
-          <p className="text-xs text-[#A19C96]">Avg AI rating</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#34D399] mt-1">
+          <p className="text-xs font-medium text-[#B0ABA4]">Avg AI rating</p>
+          <p className="font-mono tabular-nums text-2xl sm:text-[26px] font-semibold tracking-tight text-[#34D399] mt-1">
             {avgScore || '—'}
           </p>
         </div>
         <div>
-          <p className="text-xs text-[#A19C96]">Pending vault requests</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#FBBF24] mt-1">
+          <p className="text-xs font-medium text-[#B0ABA4]">Pending vault requests</p>
+          <p className="font-mono tabular-nums text-2xl sm:text-[26px] font-semibold tracking-tight text-[#FBBF24] mt-1">
             {pendingCount}
           </p>
         </div>
         <div>
-          <p className="text-xs text-[#A19C96]">Approved viewers</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#A78BFA] mt-1">
+          <p className="text-xs font-medium text-[#B0ABA4]">Approved viewers</p>
+          <p className="font-mono tabular-nums text-2xl sm:text-[26px] font-semibold tracking-tight text-[#A78BFA] mt-1">
             {approvedCount}
           </p>
         </div>
         <div>
-          <p className="text-xs text-[#A19C96]">Free AI quota left</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#DC4A50] mt-1">
+          <p className="text-xs font-medium text-[#B0ABA4]">Free AI quota left</p>
+          <p className="font-mono tabular-nums text-2xl sm:text-[26px] font-semibold tracking-tight text-[#DC4A50] mt-1">
             {remainingToday}
-            <span className="text-sm font-normal text-[#A19C96]">/{DAILY_AI_LIMIT}</span>
+            <span className="font-sans text-sm font-normal text-[#A19C96]">/{DAILY_AI_LIMIT}</span>
           </p>
         </div>
       </div>
@@ -685,16 +692,18 @@ export function DashboardView({
                       <button
                         type="button"
                         onClick={() => onOpenDossier(s.id)}
-                        className="text-lg font-bold text-[#F7F3EE] hover:text-[#DC4A50] text-left truncate block cursor-pointer"
+                        className="text-[18px] font-bold tracking-[-0.015em] text-[#F7F3EE] hover:text-[#DC4A50] text-left truncate block cursor-pointer"
                       >
                         {s.title}
                       </button>
-                      <p className="text-xs text-[#A19C96]">
+                      <p className="text-xs font-medium text-[#B0ABA4]">
                         {s.sector} · {s.city} · {s.stage} ·{' '}
-                        <span className="font-mono tabular-nums text-[#34D399]">
+                        <span className="font-mono tabular-nums font-semibold text-[#34D399]">
                           {formatFunding(s.fundingGoalInr, currency)}
                         </span>{' '}
-                        · {s.milestoneProgress ?? 0}% roadmap · {s.bookmarkCount || 0} saves
+                        ·{' '}
+                        <span className="font-mono tabular-nums">{s.milestoneProgress ?? 0}%</span> roadmap ·{' '}
+                        <span className="font-mono tabular-nums">{s.bookmarkCount || 0}</span> saves
                       </p>
                       <p className="text-[11px] font-mono text-[#78716C] truncate">
                         SHA-256: {s.originHash.slice(0, 18)}… · Created {formatShortDate(s.createdAt)}
@@ -739,6 +748,15 @@ export function DashboardView({
                           : cooldownActive
                             ? `Ready ${formatShortDate(cooldownIso)}`
                             : 'Re-evaluate'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onEditStartup(s)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-[#0E0E10] border border-white/10 text-[#F7F3EE] hover:border-white/25 cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5 text-[#DC4A50]" />
+                      Edit
                     </button>
 
                     <button
@@ -888,7 +906,22 @@ export function DashboardView({
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <p className="text-sm font-semibold text-[#F7F3EE]">
-                          {g.requesterName}{' '}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onInspectProfile({
+                                uid: g.requesterUid,
+                                fallbackName: g.requesterName,
+                                fallbackRole: g.requesterRole,
+                                fallbackCity: g.requesterCity,
+                                fallbackOrg: g.requesterOrg,
+                                fallbackLinkedin: g.requesterLinkedin,
+                              })
+                            }
+                            className="hover:text-[#DC4A50] hover:underline cursor-pointer text-left"
+                          >
+                            {g.requesterName}
+                          </button>{' '}
                           <span className="font-normal text-xs text-[#A19C96] capitalize">
                             · {g.requesterRole}
                             {g.requesterOrg ? ` · ${g.requesterOrg}` : ''}
@@ -935,6 +968,23 @@ export function DashboardView({
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-3 text-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onInspectProfile({
+                              uid: g.requesterUid,
+                              fallbackName: g.requesterName,
+                              fallbackRole: g.requesterRole,
+                              fallbackCity: g.requesterCity,
+                              fallbackOrg: g.requesterOrg,
+                              fallbackLinkedin: g.requesterLinkedin,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[#A78BFA] hover:underline cursor-pointer"
+                        >
+                          <UserCheck className="w-3 h-3" />
+                          View profile
+                        </button>
                         {g.requesterLinkedin && (
                           <a
                             href={g.requesterLinkedin}
@@ -943,7 +993,7 @@ export function DashboardView({
                             className="inline-flex items-center gap-1 text-[#DC4A50] hover:underline"
                           >
                             <ExternalLink className="w-3 h-3" />
-                            Inspect profile
+                            LinkedIn
                           </a>
                         )}
                         <span className="text-[#78716C] font-mono text-[11px]">
@@ -1030,28 +1080,28 @@ export function DashboardView({
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-xs text-[#A19C96] truncate">
+                    <p className="text-xs font-medium text-[#B0ABA4] truncate">
                       {s.sector} · {s.city} · {s.stage}
                     </p>
                     <button
                       type="button"
                       onClick={() => onOpenDossier(s.id)}
-                      className="text-base font-bold text-[#F7F3EE] hover:text-[#DC4A50] text-left truncate block mt-1 cursor-pointer"
+                      className="text-[17px] font-bold tracking-[-0.015em] text-[#F7F3EE] hover:text-[#DC4A50] text-left truncate block mt-1 cursor-pointer"
                     >
                       {s.title}
                     </button>
-                    <p className="text-xs text-[#D6D3CE] line-clamp-2 mt-1">{s.tagline}</p>
+                    <p className="text-[13px] text-[#DEDAD4] line-clamp-2 mt-1.5 leading-[1.5]">{s.tagline}</p>
                   </div>
                   <ScoreRing score={s.aiScore} size={46} stroke={3.5} />
                 </div>
                 <div className="flex items-center justify-between text-xs pt-3 border-t border-white/[0.06]">
-                  <span className="font-mono tabular-nums text-[#34D399]">
+                  <span className="font-mono tabular-nums font-semibold tracking-tight text-[#34D399]">
                     {formatFunding(s.fundingGoalInr, currency)}
                   </span>
                   <button
                     type="button"
                     onClick={() => onToggleBookmark(s)}
-                    className="text-[#A19C96] hover:text-[#F87171] cursor-pointer"
+                    className="font-medium text-[#A19C96] hover:text-[#F87171] cursor-pointer"
                   >
                     Remove
                   </button>

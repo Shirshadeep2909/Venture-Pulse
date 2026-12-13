@@ -133,7 +133,7 @@ export function autoProgress(ms: number) {
 const CSS = [
   ".hrh-root{position:relative;width:100%;isolation:isolate}",
   ".hrh-root img{max-width:none;display:block}",
-  ".hrh-stage{position:sticky;overflow:hidden;color:var(--hrh-fg);background:radial-gradient(ellipse 85% 75% at 50% 42%,var(--hrh-bg) 0%,#3B070C 100%);--hrh-g:clamp(16px,2.2vw,32px);font-family:'Inter Tight',ui-sans-serif,system-ui,sans-serif}",
+  ".hrh-stage{position:sticky;overflow:hidden;color:var(--hrh-fg);background:radial-gradient(ellipse 85% 75% at 50% 42%,var(--hrh-bg) 0%,#3B070C 100%);--hrh-g:clamp(16px,2.2vw,32px);font-family:'Plus Jakarta Sans',ui-sans-serif,system-ui,sans-serif}",
   ".hrh-view{position:absolute;inset:0;perspective-origin:50% 50%}",
   ".hrh-scene{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}",
   ".hrh-screw,.hrh-group{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}",
@@ -238,7 +238,7 @@ export default function HelixRibbonHero({
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     const t = window.setTimeout(go, 1800);
     if (fonts) {
-      Promise.all([fonts.load("400 100px Anton"), fonts.load("700 13px 'Inter Tight'")])
+      Promise.all([fonts.load("400 100px Anton"), fonts.load("700 13px 'Plus Jakarta Sans'")])
         .catch(() => undefined)
         .then(go);
     } else {

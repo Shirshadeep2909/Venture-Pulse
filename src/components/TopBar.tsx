@@ -33,6 +33,7 @@ export function TopBar({
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const navBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -41,6 +42,10 @@ export function TopBar({
     w: 0,
     ready: false,
   });
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [profile?.photoURL]);
 
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
@@ -145,10 +150,12 @@ export function TopBar({
                 className="inline-flex items-center gap-2 pl-2 pr-3 py-1.5 text-xs font-semibold rounded-md bg-[#16161A] border border-[#F7F3EE]/12 text-[#F7F3EE] hover:bg-[#202026] transition-colors whitespace-nowrap shrink-0 max-w-[210px] cursor-pointer"
               >
                 <span className="w-6 h-6 rounded overflow-hidden bg-[#9E161E]/35 border border-[#F7F3EE]/15 flex items-center justify-center text-[10px] font-bold text-[#F7F3EE] shrink-0">
-                  {profile?.photoURL ? (
+                  {profile?.photoURL && !avatarFailed ? (
                     <img
                       src={profile.photoURL}
                       alt=""
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarFailed(true)}
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -167,10 +174,12 @@ export function TopBar({
                 <div className="vp-popover-tr absolute right-0 mt-2 w-60 bg-[#141418]/95 border border-[#F7F3EE]/14 rounded-lg py-1.5 z-50">
                   <div className="px-3.5 py-2.5 border-b border-[#F7F3EE]/10 flex items-center gap-2.5">
                     <span className="w-8 h-8 rounded-md overflow-hidden bg-[#9E161E]/35 border border-[#F7F3EE]/15 flex items-center justify-center text-xs font-bold text-[#F7F3EE] shrink-0">
-                      {profile?.photoURL ? (
+                      {profile?.photoURL && !avatarFailed ? (
                         <img
                           src={profile.photoURL}
                           alt=""
+                          referrerPolicy="no-referrer"
+                          onError={() => setAvatarFailed(true)}
                           className="w-full h-full object-cover"
                         />
                       ) : (

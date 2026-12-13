@@ -31,6 +31,7 @@ gsap.registerPlugin(ScrollTrigger);
 
 interface ShowcaseViewProps {
   startups: StartupTeaser[];
+  benchmarkSamples?: StartupTeaser[];
   loading: boolean;
   showingSamples?: boolean;
   currency: CurrencyDisplay;
@@ -129,6 +130,7 @@ const PIPELINE_STEPS = [
 
 export function ShowcaseView({
   startups,
+  benchmarkSamples = [],
   loading,
   showingSamples = false,
   currency,
@@ -612,14 +614,14 @@ export function ShowcaseView({
                 >
                   <div className="flex items-end justify-between gap-4">
                     <div className="min-w-0">
-                      <p className="text-[11px] font-mono uppercase tracking-[0.06em] text-[#D6D3CE] mb-1">
+                      <p className="text-xs font-medium text-[#D6D3CE] mb-1.5">
                         Top Rated · {getCategoryLabel(spotlight.sector)} · {spotlight.city} · {protectionShortLabel(spotlight.protectionMode)}
                       </p>
-                      <h3 className="text-xl sm:text-2xl font-bold text-[#F7F3EE] group-hover:text-[#DC4A50] transition-colors truncate">
+                      <h3 className="text-xl sm:text-2xl font-bold tracking-[-0.02em] text-[#F7F3EE] group-hover:text-[#DC4A50] transition-colors truncate">
                         {spotlight.title}
                       </h3>
-                      <p className="text-sm text-[#E5E0D8] line-clamp-1 mt-0.5">{spotlight.tagline}</p>
-                      <p className="text-xs font-mono tabular-nums text-[#34D399] mt-2">
+                      <p className="text-sm text-[#E5E0D8] line-clamp-1 mt-1 leading-snug">{spotlight.tagline}</p>
+                      <p className="text-xs font-mono tabular-nums font-medium text-[#34D399] mt-2.5 tracking-tight">
                         Raising {formatFunding(spotlight.fundingGoalInr, currency)} · {spotlight.milestoneProgress}% roadmap shipped
                       </p>
                     </div>
@@ -633,32 +635,32 @@ export function ShowcaseView({
           {/* Full-width 4-column KPI strip */}
           <div
             ref={kpiRef}
-            className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-10 pt-8 border-t border-[#F7F3EE]/10"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-5 mt-10 pt-8 border-t border-[#F7F3EE]/10"
           >
-            <div data-kpi className="space-y-1">
-              <p className="text-xs uppercase tracking-[0.06em] text-[#A19C96]">Active India pitches</p>
-              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#F7F3EE]">
+            <div data-kpi className="space-y-1.5">
+              <p className="text-xs font-medium text-[#B0ABA4]">Active India pitches</p>
+              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold tracking-tight text-[#F7F3EE]">
                 {metrics.count}
               </p>
             </div>
-            <div data-kpi className="space-y-1">
-              <p className="text-xs uppercase tracking-[0.06em] text-[#A19C96]">Total capital sought</p>
-              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#DC4A50]">
+            <div data-kpi className="space-y-1.5">
+              <p className="text-xs font-medium text-[#B0ABA4]">Total capital sought</p>
+              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold tracking-tight text-[#DC4A50]">
                 {formatFunding(metrics.totalFundingInr, currency)}
               </p>
             </div>
-            <div data-kpi className="space-y-1">
-              <p className="text-xs uppercase tracking-[0.06em] text-[#A19C96]">Average AI rating</p>
-              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#34D399]">
+            <div data-kpi className="space-y-1.5">
+              <p className="text-xs font-medium text-[#B0ABA4]">Average AI rating</p>
+              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold tracking-tight text-[#34D399]">
                 {metrics.avgScore}
-                <span className="text-sm text-[#A19C96] font-normal"> / 100</span>
+                <span className="font-sans text-sm text-[#A19C96] font-normal"> / 100</span>
               </p>
             </div>
-            <div data-kpi className="space-y-1">
-              <p className="text-xs uppercase tracking-[0.06em] text-[#A19C96]">Vault-protected ideas</p>
-              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#F7F3EE]">
+            <div data-kpi className="space-y-1.5">
+              <p className="text-xs font-medium text-[#B0ABA4]">Vault-protected ideas</p>
+              <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold tracking-tight text-[#F7F3EE]">
                 {metrics.protectedCount}
-                <span className="text-sm text-[#A19C96] font-normal"> of {metrics.count}</span>
+                <span className="font-sans text-sm text-[#A19C96] font-normal"> of {metrics.count}</span>
               </p>
             </div>
           </div>
@@ -1174,10 +1176,10 @@ export function ShowcaseView({
                             className="absolute inset-0 bg-gradient-to-t from-[#0E0E10]/65 via-transparent to-transparent"
                           />
                           <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-[#E5E0D8]">
-                            <span className="font-mono tabular-nums font-semibold text-[#F7F3EE]">
+                            <span className="font-mono tabular-nums text-[13px] font-semibold tracking-tight text-[#F7F3EE]">
                               {formatFunding(s.fundingGoalInr, currency)}
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[#E5E0D8]">
+                            <span className="inline-flex items-center gap-1 font-medium text-[#E5E0D8]">
                               {s.protectionMode !== 'open' && <Lock className="w-3 h-3 text-[#DC4A50]" />}
                               {protectionShortLabel(s.protectionMode)}
                             </span>
@@ -1185,10 +1187,10 @@ export function ShowcaseView({
                         </button>
 
                         <div className="p-5 flex-1 flex flex-col">
-                          <div className="flex items-center gap-1.5 text-xs text-[#A19C96] truncate">
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-[#B0ABA4] truncate">
                             {s.isSeeded && (
                               <>
-                                <span className="font-mono uppercase tracking-[0.04em] text-[#DC4A50]">
+                                <span className="font-semibold text-[#DC4A50]">
                                   Sample
                                 </span>
                                 <span aria-hidden="true">·</span>
@@ -1201,16 +1203,16 @@ export function ShowcaseView({
                             <span>{s.stage}</span>
                           </div>
 
-                          <div className="flex items-start justify-between gap-3 mt-2">
+                          <div className="flex items-start justify-between gap-3 mt-2.5">
                             <button
                               type="button"
                               onClick={() => onOpenDossier(s.id)}
                               className="text-left min-w-0 cursor-pointer"
                             >
-                              <h4 className="text-lg font-bold text-[#F7F3EE] group-hover:text-[#DC4A50] transition-colors truncate">
+                              <h4 className="text-[19px] leading-snug font-bold tracking-[-0.015em] text-[#F7F3EE] group-hover:text-[#DC4A50] transition-colors truncate">
                                 {s.title}
                               </h4>
-                              <p className="text-xs text-[#A19C96] mt-0.5">by {s.ownerName}</p>
+                              <p className="text-xs font-medium text-[#A8A29C] mt-0.5">by {s.ownerName}</p>
                             </button>
                             <ScoreRing
                               score={s.aiScore}
@@ -1220,42 +1222,42 @@ export function ShowcaseView({
                             />
                           </div>
 
-                          <p className="text-sm text-[#D6D3CE] line-clamp-2 mt-3 leading-relaxed">
+                          <p className="text-[13.5px] text-[#DEDAD4] line-clamp-2 mt-3 leading-[1.55]">
                             {s.tagline}
                           </p>
 
                           <div className="mt-auto pt-4 space-y-2.5">
-                            <div className="flex items-center justify-between text-[11px] text-[#A19C96]">
+                            <div className="flex items-center justify-between text-xs text-[#B0ABA4]">
                               <span>
                                 Roadmap{' '}
-                                <span className="font-mono tabular-nums text-[#F7F3EE]">
+                                <span className="font-mono tabular-nums font-semibold text-[#F7F3EE]">
                                   {s.milestoneProgress ?? 0}%
                                 </span>
                               </span>
                               {scoreDelta > 0 ? (
-                                <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#34D399]">
+                                <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#34D399]">
                                   <TrendingUp className="w-3 h-3" />+{scoreDelta} pts
                                 </span>
                               ) : s.evaluationStatus === 'pending_quota' ? (
-                                <span className="text-[#F59E0B]">Pending AI score</span>
+                                <span className="font-medium text-[#F59E0B]">Pending AI score</span>
                               ) : (
-                                <span>{s.aiEvaluation?.verdict || 'Rated'}</span>
+                                <span className="font-medium text-[#C7C2BC]">{s.aiEvaluation?.verdict || 'Rated'}</span>
                               )}
                             </div>
                             <div className="h-1.5 rounded-full bg-[#0A0A0C] overflow-hidden">
                               <div
                                 className="h-full w-full rounded-full origin-left bg-[#B91C22] transition-transform duration-300 [transition-timing-function:var(--ease-out)]"
                                 style={{
-                                  transform: `scaleX(${Math.max(0.04, (s.milestoneProgress ?? 0) / 100)})`,
+                                  transform: `scaleX(${Math.max(0, Math.min(1, (s.milestoneProgress ?? 0) / 100))})`,
                                 }}
                               />
                             </div>
 
-                            <div className="flex items-center justify-between pt-2 border-t border-[#F7F3EE]/[0.08]">
+                            <div className="flex items-center justify-between pt-2.5 border-t border-[#F7F3EE]/[0.08]">
                               <button
                                 type="button"
                                 onClick={() => onOpenDossier(s.id)}
-                                className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.04em] text-[#F7F3EE] hover:text-[#DC4A50] cursor-pointer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.01em] text-[#F7F3EE] hover:text-[#DC4A50] cursor-pointer whitespace-nowrap"
                               >
                                 Open dossier
                                 <ArrowRight className="w-3.5 h-3.5" />
@@ -1265,7 +1267,7 @@ export function ShowcaseView({
                                 type="button"
                                 onClick={() => onToggleBookmark(s)}
                                 aria-label={saved ? 'Remove from watchlist' : 'Save to watchlist'}
-                                className={`inline-flex items-center gap-1.5 text-xs font-mono tabular-nums px-2 py-1 rounded-md transition-colors cursor-pointer ${
+                                className={`inline-flex items-center gap-1.5 text-xs font-mono tabular-nums font-medium px-2 py-1 rounded-md transition-colors cursor-pointer ${
                                   saved
                                     ? 'text-[#34D399] bg-[#34D399]/10'
                                     : 'text-[#A19C96] hover:text-[#F7F3EE] hover:bg-[#F7F3EE]/5'
@@ -1287,6 +1289,82 @@ export function ShowcaseView({
                 </div>
               </div>
             ))}
+
+            {/* Curated Benchmark Examples while the first 1-3 live founder pitches are live */}
+            {benchmarkSamples.length > 0 &&
+              sectorFilter === 'all' &&
+              !searchQuery &&
+              cityFilter === 'all' &&
+              stageFilter === 'all' &&
+              vaultFilter === 'all' &&
+              minScore === 0 && (
+                <div className="pt-8 border-t border-[#F7F3EE]/10 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-mono uppercase tracking-[0.12em] text-[#DC4A50]">
+                        Curated Benchmark Examples
+                      </p>
+                      <p className="text-xs text-[#A19C96] mt-0.5">
+                        Sample dossiers remain visible below until 4 live founder startups are published.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {benchmarkSamples.map((s) => (
+                      <article
+                        key={s.id}
+                        className="vp-card group bg-[#16161A]/80 border border-[#F7F3EE]/10 rounded-lg overflow-hidden flex flex-col"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onOpenDossier(s.id)}
+                          className="relative aspect-[4/3] w-full overflow-hidden bg-[#121215] cursor-pointer text-left"
+                        >
+                          <MediaImage
+                            src={s.coverImage}
+                            alt={s.title}
+                            fallbackTitle={s.title}
+                            className="vp-card-img w-full h-full object-cover contrast-[1.05] saturate-[0.85]"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-0 bg-gradient-to-t from-[#0E0E10]/70 via-transparent to-transparent"
+                          />
+                          <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between text-xs text-[#E5E0D8]">
+                            <span className="font-mono tabular-nums text-[13px] font-semibold tracking-tight text-[#F7F3EE]">
+                              {formatFunding(s.fundingGoalInr, currency)}
+                            </span>
+                            <span className="text-[11px] font-semibold tracking-[0.02em] text-[#DC4A50]">
+                              Sample benchmark
+                            </span>
+                          </div>
+                        </button>
+                        <div className="p-5 flex-1 flex flex-col">
+                          <p className="text-xs font-medium text-[#B0ABA4] truncate">
+                            {getCategoryLabel(s.sector)} · {s.city} · {s.stage}
+                          </p>
+                          <div className="flex items-start justify-between gap-3 mt-2">
+                            <button
+                              type="button"
+                              onClick={() => onOpenDossier(s.id)}
+                              className="text-left min-w-0 cursor-pointer"
+                            >
+                              <h4 className="text-[17px] leading-snug font-bold tracking-[-0.015em] text-[#F7F3EE] group-hover:text-[#DC4A50] transition-colors truncate">
+                                {s.title}
+                              </h4>
+                              <p className="text-xs font-medium text-[#A8A29C] mt-0.5">by {s.ownerName}</p>
+                            </button>
+                            <ScoreRing score={s.aiScore} size={46} stroke={3.5} />
+                          </div>
+                          <p className="text-[13px] text-[#DEDAD4] line-clamp-2 mt-2.5 leading-[1.55]">
+                            {s.tagline}
+                          </p>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              )}
 
             {/* Open categories awaiting first founder pitch */}
             {sectorFilter === 'all' &&

@@ -35,9 +35,11 @@ import { AuthModal } from './components/AuthModal';
 import { CertificateModal } from './components/CertificateModal';
 import { DashboardView } from './components/DashboardView';
 import { DossierView } from './components/DossierView';
+import { EditStartupModal } from './components/EditStartupModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MessagesView } from './components/MessagesView';
 import { ProfileView } from './components/ProfileView';
+import { PublicProfileModal, type ProfileLookupRequest } from './components/PublicProfileModal';
 import { ShowcaseView } from './components/ShowcaseView';
 import { SubmitIdeaView } from './components/SubmitIdeaView';
 import { TopBar } from './components/TopBar';
@@ -61,6 +63,45 @@ function rubberband(overshoot: number, dimension: number, constant = 0.55): numb
 function triggerHaptic(ms = 10) {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     navigator.vibrate(ms);
+  }
+}
+
+function parseLocationPath(pathname: string): { view: AppView; startupId: string | null } {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean.startsWith('/startup/')) {
+    const rawId = clean.slice('/startup/'.length).split('/')[0];
+    if (rawId) {
+      try {
+        return { view: 'dossier', startupId: decodeURIComponent(rawId) };
+      } catch {
+        return { view: 'dossier', startupId: rawId };
+      }
+    }
+  }
+  if (clean === '/submit') return { view: 'submit', startupId: null };
+  if (clean === '/dashboard') return { view: 'dashboard', startupId: null };
+  if (clean === '/messages') return { view: 'messages', startupId: null };
+  if (clean === '/profile') return { view: 'profile', startupId: null };
+  if (clean === '/admin') return { view: 'admin', startupId: null };
+  return { view: 'showcase', startupId: null };
+}
+
+function buildPathForView(view: AppView, startupId?: string | null): string {
+  switch (view) {
+    case 'dossier':
+      return startupId ? `/startup/${encodeURIComponent(startupId)}` : '/';
+    case 'submit':
+      return '/submit';
+    case 'dashboard':
+      return '/dashboard';
+    case 'messages':
+      return '/messages';
+    case 'profile':
+      return '/profile';
+    case 'admin':
+      return '/admin';
+    default:
+      return '/';
   }
 }
 
@@ -217,8 +258,12 @@ function ToastItem({
 }
 
 function VenturePulseApp() {
-  const [view, setView] = useState<AppView>('showcase');
-  const [selectedStartupId, setSelectedStartupId] = useState<string | null>(null);
+  const initialRoute = useMemo(() => {
+    if (typeof window === 'undefined') return { view: 'showcase' as AppView, startupId: null };
+    return parseLocationPath(window.location.pathname);
+  }, []);
+  const [view, setView] = useState<AppView>(initialRoute.view);
+  const [selectedStartupId, setSelectedStartupId] = useState<string | null>(initialRoute.startupId);
   const [currency, setCurrency] = useState<CurrencyDisplay>('INR');
 
   // Auth & Profile
@@ -228,6 +273,8 @@ function VenturePulseApp() {
   const [aiUsage, setAiUsage] = useState<AiUsageDoc | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [certificateStartup, setCertificateStartup] = useState<StartupTeaser | null>(null);
+  const [editingStartup, setEditingStartup] = useState<StartupTeaser | null>(null);
+  const [inspectProfileReq, setInspectProfileReq] = useState<ProfileLookupRequest | null>(null);
   const pendingSignupMetaRef = useRef<{ displayName?: string; role?: UserRole; city?: string } | null>(
     null
   );
@@ -280,6 +327,33 @@ function VenturePulseApp() {
     return () => clearTimeout(timer);
   }, [view, selectedStartupId]);
 
+  const navigate = useCallback((nextView: AppView, startupId?: string | null, replace = false) => {
+    const resolvedId = nextView === 'dossier' ? (startupId ?? null) : null;
+    setView(nextView);
+    setSelectedStartupId(resolvedId);
+    if (typeof window !== 'undefined') {
+      const nextPath = buildPathForView(nextView, resolvedId);
+      if (window.location.pathname !== nextPath) {
+        if (replace) {
+          window.history.replaceState(null, '', nextPath);
+        } else {
+          window.history.pushState(null, '', nextPath);
+        }
+      }
+    }
+  }, []);
+
+  // Sync browser Back/Forward buttons with app view
+  useEffect(() => {
+    const handlePopState = () => {
+      const parsed = parseLocationPath(window.location.pathname);
+      setView(parsed.view);
+      setSelectedStartupId(parsed.startupId);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
   // Initialize Google Analytics 4 once on mount
   useEffect(() => {
     initAnalytics();
@@ -288,8 +362,12 @@ function VenturePulseApp() {
   // Track view changes (both GA4 and privacy-safe Firestore aggregate log)
   useEffect(() => {
     if (view === 'admin') return;
-    trackEvent({ eventType: 'page_view', view });
-  }, [view]);
+    trackEvent({
+      eventType: 'page_view',
+      view,
+      targetId: view === 'dossier' ? selectedStartupId || undefined : undefined,
+    });
+  }, [view, selectedStartupId]);
 
   // Listen to Firebase Auth state and bootstrap user/profile docs
   useEffect(() => {
@@ -476,15 +554,24 @@ function VenturePulseApp() {
     return () => unsubs.forEach((u) => u());
   }, [user, liveStartups]);
 
-  // Soft-launch mode: display curated samples only until the first real founder submits
+  // Soft-launch mode: keep curated samples full-screen at 0 live startups, show as benchmarks below 4 live startups, retire at 4+
+  const seededList = useMemo(
+    () =>
+      SEEDED_INDIA_STARTUPS.map((b) => ({
+        ...b.teaser,
+        bookmarkCount: b.teaser.bookmarkCount + (seedBookmarkDeltas[b.teaser.id] || 0),
+      })),
+    [seedBookmarkDeltas]
+  );
   const showingSamples = !startupsLoading && liveStartups.length === 0;
+  const showcasePrimary = liveStartups.length > 0 ? liveStartups : seededList;
+  const benchmarkSamples =
+    !startupsLoading && liveStartups.length > 0 && liveStartups.length < 4 ? seededList : [];
   const allStartups = useMemo(() => {
-    if (liveStartups.length > 0) return liveStartups;
-    return SEEDED_INDIA_STARTUPS.map((b) => ({
-      ...b.teaser,
-      bookmarkCount: b.teaser.bookmarkCount + (seedBookmarkDeltas[b.teaser.id] || 0),
-    }));
-  }, [liveStartups, seedBookmarkDeltas]);
+    if (liveStartups.length === 0) return seededList;
+    if (liveStartups.length < 4) return [...liveStartups, ...seededList];
+    return liveStartups;
+  }, [liveStartups, seededList]);
 
   const selectedStartup = useMemo(
     () => allStartups.find((s) => s.id === selectedStartupId) || null,
@@ -557,7 +644,7 @@ function VenturePulseApp() {
     const alreadyLoaded = threads.find((t) => t.id === threadId);
     if (alreadyLoaded) {
       setActiveThreadId(threadId);
-      setView('messages');
+      navigate('messages');
       return;
     }
 
@@ -606,7 +693,7 @@ function VenturePulseApp() {
         });
       }
       setActiveThreadId(threadId);
-      setView('messages');
+      navigate('messages');
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `conversations/${threadId}`);
       notify('error', 'Could not open conversation. Please try again in a moment.');
@@ -637,22 +724,22 @@ function VenturePulseApp() {
   async function handleSignOut() {
     await signOut(auth);
     notify('info', 'Signed out.');
-    setView('showcase');
+    navigate('showcase');
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0E0E10] text-[#F7F3EE]">
       <TopBar
         view={view}
-        onNavigate={(next) => setView(next)}
+        onNavigate={(next) => navigate(next)}
         userEmail={user?.email ?? null}
         isAdmin={isAdminEmail(user?.email)}
         profile={profile}
         unreadMessages={unreadMessages}
         pendingVaultRequests={pendingVaultRequests}
         onOpenAuth={() => setAuthModalOpen(true)}
-        onOpenProfile={() => setView('profile')}
-        onOpenAdmin={() => setView('admin')}
+        onOpenProfile={() => navigate('profile')}
+        onOpenAdmin={() => navigate('admin')}
         onSignOut={() => void handleSignOut()}
         scrollProgressRef={scrollProgressRef}
       />
@@ -660,7 +747,8 @@ function VenturePulseApp() {
       <main className="flex-1">
         {view === 'showcase' && (
           <ShowcaseView
-            startups={allStartups}
+            startups={showcasePrimary}
+            benchmarkSamples={benchmarkSamples}
             loading={startupsLoading}
             showingSamples={showingSamples}
             currency={currency}
@@ -675,10 +763,9 @@ function VenturePulseApp() {
                 label: target?.title || id,
                 targetId: id,
               });
-              setSelectedStartupId(id);
-              setView('dossier');
+              navigate('dossier', id);
             }}
-            onOpenSubmit={() => setView('submit')}
+            onOpenSubmit={() => navigate('submit')}
           />
         )}
 
@@ -691,12 +778,44 @@ function VenturePulseApp() {
             currentProfile={profile}
             isBookmarked={bookmarkedIds.has(selectedStartup.id)}
             onToggleBookmark={(s) => void handleToggleBookmark(s)}
-            onBack={() => setView('showcase')}
+            onBack={() => navigate('showcase')}
             onOpenAuth={() => setAuthModalOpen(true)}
             onStartMessage={(s) => void handleStartMessage(s)}
             onOpenCertificate={(s) => setCertificateStartup(s)}
+            onEditStartup={(s) => setEditingStartup(s)}
+            onInspectProfile={(req) => setInspectProfileReq(req)}
             onNotify={notify}
           />
+        )}
+
+        {view === 'dossier' && !selectedStartup && (
+          <div className="max-w-lg mx-auto px-4 py-24 text-center">
+            <div className="bg-[#16161A] border border-white/[0.08] rounded-xl p-10 space-y-4">
+              {startupsLoading ? (
+                <>
+                  <div className="w-8 h-8 rounded-full border-2 border-[#DC4A50] border-t-transparent vp-spinner mx-auto" />
+                  <h1 className="text-lg font-semibold text-[#F7F3EE]">Loading startup dossier…</h1>
+                  <p className="text-xs text-[#A19C96]">
+                    Fetching live India startup records and AI benchmarks.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h1 className="text-xl font-bold text-[#F7F3EE]">Startup pitch not found</h1>
+                  <p className="text-sm text-[#A19C96]">
+                    This listing may have been removed or the shared link may have expired.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate('showcase')}
+                    className="px-5 py-2.5 text-xs font-semibold rounded-lg bg-[#9E161E] text-[#F7F3EE] hover:bg-[#B91C22] cursor-pointer"
+                  >
+                    Back to Showcase
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         )}
 
         {view === 'submit' && (
@@ -713,10 +832,9 @@ function VenturePulseApp() {
                 view: 'submit',
                 targetId: id,
               });
-              setSelectedStartupId(id);
-              setView('dossier');
+              navigate('dossier', id);
             }}
-            onCancel={() => setView('showcase')}
+            onCancel={() => navigate('showcase')}
             onNotify={notify}
           />
         )}
@@ -730,13 +848,12 @@ function VenturePulseApp() {
             aiUsage={aiUsage}
             currency={currency}
             onOpenAuth={() => setAuthModalOpen(true)}
-            onOpenDossier={(id) => {
-              setSelectedStartupId(id);
-              setView('dossier');
-            }}
-            onOpenSubmit={() => setView('submit')}
+            onOpenDossier={(id) => navigate('dossier', id)}
+            onOpenSubmit={() => navigate('submit')}
             onToggleBookmark={(s) => void handleToggleBookmark(s)}
             onOpenCertificate={(s) => setCertificateStartup(s)}
+            onEditStartup={(s) => setEditingStartup(s)}
+            onInspectProfile={(req) => setInspectProfileReq(req)}
             onNotify={notify}
           />
         )}
@@ -751,10 +868,8 @@ function VenturePulseApp() {
             onSelectThread={(id) => setActiveThreadId(id)}
             onStartMessage={(s) => void handleStartMessage(s)}
             onOpenAuth={() => setAuthModalOpen(true)}
-            onOpenDossier={(id) => {
-              setSelectedStartupId(id);
-              setView('dossier');
-            }}
+            onOpenDossier={(id) => navigate('dossier', id)}
+            onInspectProfile={(req) => setInspectProfileReq(req)}
             onNotify={notify}
           />
         )}
@@ -765,7 +880,7 @@ function VenturePulseApp() {
             profile={profile}
             myPitchCount={user ? liveStartups.filter((s) => s.ownerUid === user.uid).length : 0}
             savedCount={bookmarkedIds.size}
-            onBack={() => setView('showcase')}
+            onBack={() => navigate('showcase')}
             onOpenAuth={() => setAuthModalOpen(true)}
             onSave={handleSaveProfile}
           />
@@ -777,12 +892,9 @@ function VenturePulseApp() {
             emailVerified={Boolean(user?.emailVerified)}
             liveStartups={liveStartups}
             currency={currency}
-            onBack={() => setView('showcase')}
+            onBack={() => navigate('showcase')}
             onOpenAuth={() => setAuthModalOpen(true)}
-            onOpenDossier={(id) => {
-              setSelectedStartupId(id);
-              setView('dossier');
-            }}
+            onOpenDossier={(id) => navigate('dossier', id)}
             onNotify={notify}
           />
         )}
@@ -813,6 +925,19 @@ function VenturePulseApp() {
       <CertificateModal
         startup={certificateStartup}
         onClose={() => setCertificateStartup(null)}
+      />
+
+      <EditStartupModal
+        startup={editingStartup}
+        currentUid={user?.uid ?? null}
+        currency={currency}
+        onClose={() => setEditingStartup(null)}
+        onNotify={notify}
+      />
+
+      <PublicProfileModal
+        request={inspectProfileReq}
+        onClose={() => setInspectProfileReq(null)}
       />
 
       {/* Toast Notifications (Sonner-style: hover/tab pause + momentum swipe-to-dismiss) */}

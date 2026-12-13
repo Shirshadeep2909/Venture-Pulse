@@ -1,17 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { addDoc, collection, doc, setDoc } from 'firebase/firestore';
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Camera,
   CheckCircle2,
   Cpu,
   Lock,
   ShieldCheck,
+  Upload,
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { COVER_PRESETS } from '../data/seedStartups';
 import {
+  compressCoverImageFile,
   computeOwnershipHash,
   computePitchHash,
   DAILY_AI_LIMIT,
@@ -91,9 +94,32 @@ export function SubmitIdeaView({
   const [deckUrl, setDeckUrl] = useState('');
 
   // Step 3: Submission state
+  const coverFileRef = useRef<HTMLInputElement>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState('');
   const [busy, setBusy] = useState(false);
   const [pipelineStage, setPipelineStage] = useState('');
   const [apiError, setApiError] = useState('');
+
+  const isCustomCover =
+    Boolean(coverImage) && !COVER_PRESETS.some((preset) => preset.url === coverImage);
+
+  async function handleCoverUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCoverError('');
+    setUploadingCover(true);
+    try {
+      const dataUrl = await compressCoverImageFile(file);
+      setCoverImage(dataUrl);
+      onNotify('success', 'Custom 4:3 cover image ready.');
+    } catch (err) {
+      setCoverError(err instanceof Error ? err.message : 'Could not process selected image.');
+    } finally {
+      setUploadingCover(false);
+    }
+  }
 
   const fundingGoalInr = Math.max(0, Math.round((Number(fundingLakhs) || 0) * 100_000));
 
@@ -565,10 +591,57 @@ export function SubmitIdeaView({
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#D6D3CE] mb-2">
-                Showcase cover image
-              </label>
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-medium text-[#D6D3CE]">
+                  Showcase cover image
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={coverFileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleCoverUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingCover}
+                    onClick={() => coverFileRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-md bg-[#202026] border border-[#F7F3EE]/12 text-[#F7F3EE] hover:border-[#B91C22] cursor-pointer"
+                  >
+                    <Upload className="w-3 h-3 text-[#DC4A50]" />
+                    {uploadingCover ? 'Optimizing…' : 'Upload custom image'}
+                  </button>
+                </div>
+              </div>
+
+              {coverError && <p className="text-xs text-[#FCA5A5]">{coverError}</p>}
+
+              {isCustomCover && (
+                <div className="flex items-center gap-3 p-2.5 rounded-lg bg-[#0E0E10] border border-[#34D399]/30">
+                  <div className="w-24 aspect-[4/3] rounded overflow-hidden shrink-0">
+                    <MediaImage src={coverImage} alt="Custom cover preview" className="w-full h-full object-cover" />
+                  </div>
+                  <div className="flex-1 min-w-0 text-xs">
+                    <p className="font-medium text-[#34D399] inline-flex items-center gap-1">
+                      <Camera className="w-3.5 h-3.5" />
+                      Custom cover image uploaded
+                    </p>
+                    <p className="text-[11px] text-[#A19C96]">
+                      Automatically cropped to 4:3 showcase format.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCoverImage(COVER_PRESETS[0].url)}
+                    className="text-xs text-[#A19C96] hover:text-[#F7F3EE] px-2 py-1 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                 {COVER_PRESETS.map((preset) => (
                   <button

@@ -60,7 +60,7 @@
         "ownerRole": { "type": "string", "maxLength": 30 },
         "title": { "type": "string", "minLength": 2, "maxLength": 90 },
         "tagline": { "type": "string", "minLength": 5, "maxLength": 160 },
-        "coverImage": { "type": "string", "maxLength": 400 },
+        "coverImage": { "type": "string", "maxLength": 160000 },
         "sector": { "type": "string", "maxLength": 50 },
         "stage": { "type": "string", "enum": ["Idea", "Prototype", "MVP", "Pre-Seed", "Seed"] },
         "city": { "type": "string", "maxLength": 60 },

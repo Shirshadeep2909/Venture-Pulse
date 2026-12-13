@@ -41,6 +41,7 @@ import type {
   StartupTeaser,
   ToastNotice,
 } from '../types';
+import type { ProfileLookupRequest } from './PublicProfileModal';
 
 interface MessagesViewProps {
   currentUid: string | null;
@@ -52,6 +53,7 @@ interface MessagesViewProps {
   onStartMessage: (startup: StartupTeaser) => void;
   onOpenAuth: () => void;
   onOpenDossier: (startupId: string) => void;
+  onInspectProfile: (req: ProfileLookupRequest) => void;
   onNotify: (tone: ToastNotice['tone'], message: string) => void;
 }
 
@@ -133,6 +135,7 @@ export function MessagesView({
   onStartMessage,
   onOpenAuth,
   onOpenDossier,
+  onInspectProfile,
   onNotify,
 }: MessagesViewProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -731,35 +734,51 @@ export function MessagesView({
                     <ArrowLeft className="w-4 h-4" />
                   </button>
 
-                  <div className="w-9 h-9 rounded-full overflow-hidden bg-[#9E161E]/35 border border-[#F7F3EE]/15 flex items-center justify-center text-xs font-bold text-[#F7F3EE] shrink-0">
-                    {counterpart.photoURL ? (
-                      <img src={counterpart.photoURL} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      getInitials(counterpart.displayName)
-                    )}
-                  </div>
-
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-bold text-[#F7F3EE] truncate">
-                        {counterpart.displayName}
-                      </p>
-                      <span className="text-[11px] text-[#A19C96] capitalize hidden sm:inline">
-                        · {counterpart.role}
-                      </span>
-                    </div>
-                    <p className="text-[11px] truncate">
-                      {isOtherTyping ? (
-                        <span className="text-[#34D399] font-medium">typing…</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onInspectProfile({
+                        uid: counterpart.uid,
+                        fallbackName: counterpart.displayName,
+                        fallbackRole: counterpart.role,
+                        fallbackCity: counterpart.city,
+                        fallbackOrg: counterpart.organization,
+                        fallbackPhoto: counterpart.photoURL,
+                        isSeeded: activeThread.isSampleThread,
+                      })
+                    }
+                    className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+                  >
+                    <div className="w-9 h-9 rounded-full overflow-hidden bg-[#9E161E]/35 border border-[#F7F3EE]/15 flex items-center justify-center text-xs font-bold text-[#F7F3EE] shrink-0">
+                      {counterpart.photoURL ? (
+                        <img src={counterpart.photoURL} alt="" className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-[#A19C96]">
-                          {activeThread.startupTitle}
-                          {activeThread.startupStage ? ` · ${activeThread.startupStage}` : ''}
-                          {activeThread.startupScore ? ` · AI ${activeThread.startupScore}/100` : ''}
-                        </span>
+                        getInitials(counterpart.displayName)
                       )}
-                    </p>
-                  </div>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-bold text-[#F7F3EE] group-hover:text-[#DC4A50] transition-colors truncate">
+                          {counterpart.displayName}
+                        </p>
+                        <span className="text-[11px] text-[#A19C96] capitalize hidden sm:inline">
+                          · {counterpart.role}
+                        </span>
+                      </div>
+                      <p className="text-[11px] truncate">
+                        {isOtherTyping ? (
+                          <span className="text-[#34D399] font-medium">typing…</span>
+                        ) : (
+                          <span className="text-[#A19C96]">
+                            {activeThread.startupTitle}
+                            {activeThread.startupStage ? ` · ${activeThread.startupStage}` : ''}
+                            {activeThread.startupScore ? ` · AI ${activeThread.startupScore}/100` : ''}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </button>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">

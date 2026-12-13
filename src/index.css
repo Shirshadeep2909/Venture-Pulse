@@ -2,8 +2,8 @@
 
 @theme {
   --font-editorial: "Anton", Impact, "Arial Narrow", sans-serif;
-  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-vermilion: #9E161E;
@@ -40,9 +40,10 @@
   body {
     background-color: #0E0E10;
     color: #F7F3EE;
-    letter-spacing: 0;
+    letter-spacing: 0.005em;
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
   }
 
@@ -52,16 +53,20 @@
     text-wrap: balance;
   }
 
-  /* Size-specific tracking (tighten display text as it grows, keep body neutral) */
+  /* Size-specific tracking (tighten display text as it grows, preserve dark-mode legibility on cards) */
   h1 {
     letter-spacing: -0.025em;
   }
 
   h2 {
-    letter-spacing: -0.018em;
+    letter-spacing: -0.02em;
   }
 
   h3 {
+    letter-spacing: -0.015em;
+  }
+
+  h4 {
     letter-spacing: -0.01em;
   }
 
