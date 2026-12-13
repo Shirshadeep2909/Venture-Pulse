@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
@@ -964,6 +965,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <VenturePulseApp />
+      <Analytics />
     </ErrorBoundary>
   );
 }
